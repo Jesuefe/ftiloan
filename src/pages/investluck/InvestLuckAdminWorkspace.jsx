@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X } from 'lucide-react'
+import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X, Eye } from 'lucide-react'
 import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuck.css'
 
@@ -21,13 +21,14 @@ const modules = [
   ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users]
 ]
 const money = (n,c='NGN') => { try { return new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100) } catch { return ((Number(n)||0)/100).toFixed(2)+' '+c } }
+const date = v => v ? new Date(v).toLocaleString() : '—'
 function Table({columns,rows,empty='No records found'}) {
   return <div className="il-table"><table><thead><tr>{columns.map(c=><th key={c.label}>{c.label}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={r.id||r.user_id||i}>{columns.map(c=><td key={c.label}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length}>{empty}</td></tr>}</tbody></table></div>
 }
-const date = v => v ? new Date(v).toLocaleString() : '—'
 export default function InvestLuckAdminWorkspace() {
   const [session,setSession]=useState(null),[membership,setMembership]=useState(null),[adminProfile,setAdminProfile]=useState(null),[section,setSection]=useState('overview')
   const [data,setData]=useState([]),[stats,setStats]=useState({}),[query,setQuery]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false)
+  const [docUrl,setDocUrl]=useState(''),[docLoading,setDocLoading]=useState(false)
   const [product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
   const [team,setTeam]=useState({userId:'',role:'support'})
   const nav=useNavigate()
@@ -37,7 +38,7 @@ export default function InvestLuckAdminWorkspace() {
     setError('');setNotice('');setData([])
     const configs={
       customers:['profiles','id,full_name,phone,country_code,preferred_currency,created_at','created_at'],
-      kyc:['kyc_submissions','id,user_id,status,legal_name,country_code,document_type,rejection_reason,created_at','created_at'],
+      kyc:['kyc_submissions','id,user_id,status,legal_name,country_code,document_type,document_storage_path,selfie_storage_path,rejection_reason,created_at','created_at'],
       products:['investment_products','id,code,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,risk_disclosure,terms_version,is_published,accepts_applications','created_at'],
       applications:['investment_applications','id,user_id,product_id,requested_amount_minor,currency,status,decision_note,submitted_at','created_at'],
       accounts:['investor_accounts','id,user_id,account_reference,currency,status,created_at','created_at'],
@@ -89,6 +90,13 @@ export default function InvestLuckAdminWorkspace() {
     if(status==='rejected'&&!reason?.trim())return
     await perform(status==='approved'?'Withdrawal approved for separate payment processing. No money has been sent.':'Withdrawal rejected and audited.',()=>db.from('withdrawal_requests').update({status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),rejection_reason:status==='rejected'?reason.trim():null}).eq('id',row.id))
   }
+  async function viewKycDocument(path){
+    if(!path)return
+    setDocLoading(true);setDocUrl('');setError('')
+    const {data:result,error:e}=await db.storage.from('investluck-kyc').createSignedUrl(path,300)
+    if(e)setError(e.message);else setDocUrl(result.signedUrl)
+    setDocLoading(false)
+  }
   async function saveProduct(e){
     e.preventDefault()
     const payload={code:product.code.trim().toUpperCase(),name:product.name.trim(),description:product.description.trim()||null,currency:product.currency.toUpperCase(),minimum_amount_minor:Math.round(Number(product.minimum)*100),maximum_amount_minor:product.maximum?Math.round(Number(product.maximum)*100):null,term_days:product.term?Number(product.term):null,indicative_rate:product.rate?Number(product.rate):null,rate_type:product.rateType,risk_disclosure:product.risk.trim(),terms_version:product.terms.trim(),is_published:false,accepts_applications:false}
@@ -96,6 +104,7 @@ export default function InvestLuckAdminWorkspace() {
     setProduct({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
   }
   async function toggleProduct(row,field,value){
+    if(field==='is_published'&&value&&(!row.risk_disclosure?.trim()||!row.terms_version?.trim())){setError('Add a risk disclosure and terms version before publishing this product.');return}
     await perform(field==='is_published'?(value?'Product published.':'Product unpublished.'):(value?'Applications opened.':'Applications closed.'),()=>db.from('investment_products').update({[field]:value}).eq('id',row.id))
   }
   async function addAdmin(e){
@@ -137,7 +146,7 @@ export default function InvestLuckAdminWorkspace() {
     </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
   {section==='team'&&membership.role==='owner'&&<form className="il-admin-form" onSubmit={addAdmin}><h3><Plus size={17}/> Add existing registered user as administrator</h3><div className="il-form-grid"><input required placeholder="Existing user's Supabase UUID" value={team.userId} onChange={e=>setTeam({...team,userId:e.target.value})}/><select value={team.role} onChange={e=>setTeam({...team,role:e.target.value})}>{['super_admin','investment_admin','finance','compliance','support','auditor'].map(r=><option key={r} value={r}>{r.replaceAll('_',' ')}</option>)}</select></div><button className="il-primary-button" disabled={busy}>Grant administrator access</button><small>Only add an existing authenticated user ID. Do not share passwords or create an account from this screen.</small></form>}
   {section==='customers'&&<Table rows={filtered} columns={[{label:'Customer',key:'full_name'},{label:'Phone',key:'phone'},{label:'Country',key:'country_code'},{label:'Currency',key:'preferred_currency'},{label:'Joined',render:r=>date(r.created_at)}]}/>}
-  {section==='kyc'&&<Table rows={filtered} columns={[{label:'Applicant',key:'legal_name'},{label:'User ID',key:'user_id'},{label:'Document',key:'document_type'},{label:'Country',key:'country_code'},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.created_at)},{label:'Decision',render:r=>canReviewKyc&&['pending','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewKyc(r,'verified')}><Check size={14}/> Verify</ActionButton><ActionButton onClick={()=>reviewKyc(r,'rejected')}><X size={14}/> Reject</ActionButton></span>:'—'}]}/>}
+  {section==='kyc'&&<Table rows={filtered} columns={[{label:'Applicant',key:'legal_name'},{label:'User ID',key:'user_id'},{label:'Document',key:'document_type'},{label:'Country',key:'country_code'},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.created_at)},{label:'Documents',render:r=><span className="il-row-actions"><ActionButton disabled={!r.document_storage_path||docLoading} onClick={()=>viewKycDocument(r.document_storage_path)}><Eye size={14}/> ID</ActionButton><ActionButton disabled={!r.selfie_storage_path||docLoading} onClick={()=>viewKycDocument(r.selfie_storage_path)}><Eye size={14}/> Selfie</ActionButton></span>},{label:'Decision',render:r=>canReviewKyc&&['pending','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewKyc(r,'verified')}><Check size={14}/> Verify</ActionButton><ActionButton onClick={()=>reviewKyc(r,'rejected')}><X size={14}/> Reject</ActionButton></span>:'—'}]}/>}
   {section==='products'&&<Table rows={filtered} columns={[{label:'Product',key:'name'},{label:'Code',key:'code'},{label:'Currency',key:'currency'},{label:'Minimum',render:r=>money(r.minimum_amount_minor,r.currency)},{label:'Term',render:r=>r.term_days?r.term_days+' days':'—'},{label:'Published',render:r=>r.is_published?'Yes':'No'},{label:'Applications',render:r=>r.accepts_applications?'Open':'Closed'},{label:'Controls',render:r=>canInvest?<span className="il-row-actions"><ActionButton onClick={()=>toggleProduct(r,'is_published',!r.is_published)}>{r.is_published?'Unpublish':'Publish'}</ActionButton><ActionButton disabled={!r.is_published} onClick={()=>toggleProduct(r,'accepts_applications',!r.accepts_applications)}>{r.accepts_applications?'Close applications':'Open applications'}</ActionButton></span>:'—'}]}/>}
   {section==='applications'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Product ID',key:'product_id'},{label:'Requested',render:r=>money(r.requested_amount_minor,r.currency)},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.submitted_at)},{label:'Decision',render:r=>canInvest&&['submitted','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewApplication(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewApplication(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewApplication(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
   {section==='accounts'&&<Table rows={filtered} columns={[{label:'Reference',key:'account_reference'},{label:'Customer ID',key:'user_id'},{label:'Currency',key:'currency'},{label:'Status',key:'status'}]}/>}
@@ -149,5 +158,6 @@ export default function InvestLuckAdminWorkspace() {
   {section==='audit'&&<Table rows={filtered} columns={[{label:'Actor',key:'actor_user_id'},{label:'Action',key:'action'},{label:'Entity',key:'entity_type'},{label:'Entity ID',key:'entity_id'},{label:'Date',render:r=>date(r.created_at)}]}/>}
   {section==='team'&&<Table rows={filtered} columns={[{label:'Admin user ID',key:'user_id'},{label:'Role',key:'role'},{label:'Active',render:r=>r.is_active?'Yes':'No'},{label:'Added',render:r=>date(r.created_at)},{label:'Access',render:r=>membership.role==='owner'?<span className="il-row-actions"><select aria-label="Administrator role" value={r.role} onChange={e=>updateAdmin(r,{role:e.target.value})}>{['super_admin','investment_admin','finance','compliance','support','auditor'].map(x=><option key={x}>{x}</option>)}</select><ActionButton onClick={()=>updateAdmin(r,{is_active:!r.is_active})}>{r.is_active?'Deactivate':'Reactivate'}</ActionButton></span>:'—'}]}/>}
   </>}
+  {docUrl&&<div className="il-document-overlay" role="dialog" aria-modal="true"><div className="il-document-modal"><button onClick={()=>setDocUrl('')} aria-label="Close document preview">×</button><iframe title="KYC document preview" src={docUrl}/><a href={docUrl} target="_blank" rel="noreferrer">Open document in a new tab</a></div></div>}
   </div></main></div>
 }
