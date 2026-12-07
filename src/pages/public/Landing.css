@@ -195,3 +195,9 @@
   .fti-contact-inner{padding:58px 0}
   .fti-footer{padding-top:36px}
 }
+
+
+/* Official FTI logo asset */
+.fti-brand-logo{display:block;width:42px;height:42px;object-fit:contain;flex:0 0 auto}
+.fti-brand.is-light .fti-brand-logo{filter:none}
+@media(max-width:700px){.fti-brand-logo{width:38px;height:38px}}
