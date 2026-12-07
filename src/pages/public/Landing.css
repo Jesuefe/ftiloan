@@ -74,3 +74,124 @@
 .fti-footer-links b{color:#fff}
 .fti-footer-links a{color:#c1cdea}
 .fti-footer-links a:hover{color:#00D690}
+
+
+/* Fintech visual refinement: restrained palette, sharper surfaces, calmer hierarchy. */
+.fti-site{
+  --fti-green:#00D690;
+  --fti-navy:#051D67;
+  --fti-muted:#667085;
+  --fti-line:#E7EBF0;
+  --fti-surface:#F8FAFB;
+  background:#fff;
+  color:var(--fti-navy);
+}
+.fti-topline{height:30px;background:#F8FAFB;color:#667085;border-bottom:1px solid var(--fti-line);font-size:9px}
+.fti-topline-right{color:#667085}
+.fti-header{height:76px;background:rgba(255,255,255,.96);border-bottom:1px solid var(--fti-line);backdrop-filter:blur(12px)}
+.fti-brand-mark{width:34px;height:34px;border-radius:8px;background:var(--fti-green);color:var(--fti-navy);font-family:Manrope,sans-serif;font-size:22px}
+.fti-brand-word{font-size:15px;letter-spacing:-.02em}
+.fti-nav>a,.fti-login{color:#475467;font-size:12px}
+.fti-nav>a:hover,.fti-login:hover{color:var(--fti-navy)}
+.fti-button{min-height:46px;border-radius:6px;padding:0 19px;transition:background .18s ease,transform .18s ease}
+.fti-button-dark{background:var(--fti-navy);color:#fff}
+.fti-button-dark:hover{background:#0A2A7D}
+.fti-hero{background:#fff;color:var(--fti-navy);padding-top:62px}
+.fti-hero:before{display:none}
+.fti-hero-grid{min-height:450px;gap:54px}
+.fti-eyebrow,.fti-kicker{font-size:9px;letter-spacing:.14em;color:#667085}
+.fti-eyebrow-dot{background:var(--fti-green);box-shadow:none}
+.fti-hero h1{font-size:clamp(54px,6vw,76px);font-weight:650;letter-spacing:-.075em;color:var(--fti-navy)}
+.fti-hero h1 em,.fti-how h2 em,.fti-about-big em,.fti-faq h2 em,.fti-contact h2 em{color:var(--fti-green)}
+.fti-hero-lede{color:#667085;font-size:14px;line-height:1.8}
+.fti-button-lime{background:var(--fti-green);color:var(--fti-navy);font-weight:800}
+.fti-button-lime:hover{background:#00C783}
+.fti-text-link{color:var(--fti-navy)}
+.fti-hero-proof{color:#667085;margin-top:35px}
+.fti-proof-icon{color:var(--fti-navy);border:1px solid var(--fti-line)}
+.fti-proof-divider{background:var(--fti-line)}
+.fti-hero-art{height:440px}
+.fti-art-glow,.fti-orbit,.fti-art-label{display:none}
+.fti-growth-card{width:min(390px,88%);height:300px;border:1px solid var(--fti-line);border-radius:10px;box-shadow:0 18px 55px rgba(5,29,103,.08);transform:none;padding:25px 27px}
+.fti-growth-head,.fti-growth-foot{color:#667085}
+.fti-growth-icon{background:#E9FBF4;color:#008B61;border-radius:8px}
+.fti-growth-title{font-size:27px;color:var(--fti-navy)}
+.fti-growth-chart{border-color:var(--fti-line)}
+.fti-growth-chart svg path:first-child{stroke:var(--fti-green)}
+.fti-growth-arrow{background:var(--fti-navy);color:#fff;border-radius:7px}
+.fti-float-card{border:1px solid var(--fti-line);border-radius:8px;box-shadow:0 10px 30px rgba(5,29,103,.08);color:var(--fti-navy)}
+.fti-float-icon{background:#E9FBF4;color:#008B61;border-radius:8px}
+.fti-float-loan{left:-10px;top:95px}
+.fti-float-invest{right:-5px;bottom:70px}
+.fti-hero-bottom{height:62px;color:#667085;border-color:var(--fti-line);font-size:8px}
+.fti-bottom-line{background:var(--fti-green);width:24px}
+.section-pad{padding-top:88px;padding-bottom:88px}
+.fti-section-head h2,.fti-about-copy h2,.fti-faq h2{color:var(--fti-navy);font-weight:650;letter-spacing:-.06em}
+.fti-section-head>p,.fti-about-copy>p,.fti-faq-heading>p{color:#667085}
+.fti-service-grid{gap:16px}
+.fti-service-card{min-height:340px;background:#fff;border:1px solid var(--fti-line);border-radius:10px;padding:28px 30px;transition:border-color .2s,box-shadow .2s}
+.fti-service-card:hover{border-color:#B8EEDB;box-shadow:0 14px 35px rgba(5,29,103,.055)}
+.service-loan,.service-invest{background:#fff}
+.fti-service-number{color:#667085}
+.fti-service-icon,.service-invest .fti-service-icon{background:#E9FBF4;border:0;border-radius:8px;color:#008B61}
+.fti-service-brand,.service-invest .fti-service-brand,.service-invest .fti-service-brand b{color:#667085}
+.fti-service-content h3{color:var(--fti-navy);font-size:32px;font-weight:650}
+.fti-service-content p{color:#667085}
+.fti-card-link,.service-invest .fti-card-link{color:var(--fti-navy);border-color:#B8EEDB}
+.fti-service-watermark,.service-invest .fti-service-watermark{display:none}
+.fti-services-note{color:#667085}
+.fti-services-note svg{color:#00A873}
+.fti-how{background:#F8FAFB;color:var(--fti-navy);grid-template-columns:.9fr 1.1fr;gap:85px}
+.fti-kicker-light{color:#667085}
+.fti-how h2,.fti-contact h2{color:var(--fti-navy)}
+.fti-how-intro>p,.fti-contact-inner>div:first-child>p{color:#667085}
+.fti-button-outline{border:1px solid #D0D5DD;color:var(--fti-navy);border-radius:6px}
+.fti-button-outline:hover{background:#F1F4F7}
+.fti-steps,.fti-step{border-color:var(--fti-line)}
+.fti-step-num,.fti-step-arrow{color:#00A873}
+.fti-step h3{color:var(--fti-navy)}
+.fti-step p{color:#667085}
+.fti-about{gap:78px}
+.fti-about-visual{min-height:400px;background:#F8FAFB;border:1px solid var(--fti-line);border-radius:10px}
+.fti-about-stamp,.fti-about-big{color:var(--fti-navy)}
+.fti-about-caption{color:#667085}
+.fti-values{border-color:var(--fti-line)}
+.fti-values>div{color:#00A873}
+.fti-values span b{color:var(--fti-navy)}
+.fti-values span small{color:#667085}
+.fti-faq{background:#fff;border-top:1px solid var(--fti-line);border-bottom:1px solid var(--fti-line)}
+.fti-faq-list{border-color:var(--fti-line)}
+.fti-faq-item{border-color:var(--fti-line)}
+.fti-faq-item button{color:var(--fti-navy)}
+.fti-faq-item button svg,.fti-faq-icon{color:#00A873}
+.fti-faq-item p{color:#667085}
+.fti-contact{background:#fff;border-top:1px solid var(--fti-line)}
+.fti-contact-inner{min-height:285px}
+.fti-contact-orbit{display:none}
+.fti-contact-email{color:#667085}
+.fti-footer{background:#F8FAFB;color:var(--fti-navy);border-top:1px solid var(--fti-line);padding-top:42px}
+.fti-footer .fti-brand.is-light{color:var(--fti-navy)}
+.fti-footer .fti-brand.is-light .fti-brand-mark{background:var(--fti-green);color:var(--fti-navy)}
+.fti-footer .fti-brand.is-light .fti-brand-word span{color:#667085}
+.fti-footer-main>div:first-child>p,.fti-footer-bottom{color:#667085}
+.fti-footer-links b{color:var(--fti-navy)}
+.fti-footer-links a{color:#667085}
+.fti-footer-links a:hover{color:#008B61}
+.fti-footer-bottom{border-color:var(--fti-line)}
+@media(max-width:700px){
+  .fti-topline{height:27px}
+  .fti-header{height:66px}
+  .fti-nav{top:66px}
+  .fti-hero{padding-top:48px}
+  .fti-hero-art{height:315px}
+  .fti-growth-card{width:min(330px,80%);height:245px;padding:18px 19px}
+  .fti-growth-title{font-size:23px}
+  .fti-float-loan{left:0;top:58px}
+  .fti-float-invest{right:0;bottom:42px}
+  .section-pad{padding-top:65px;padding-bottom:65px}
+  .fti-service-card{min-height:310px;padding:22px;border-radius:9px}
+  .fti-how{padding:65px 21px}
+  .fti-about-visual{min-height:285px}
+  .fti-contact-inner{padding:58px 0}
+  .fti-footer{padding-top:36px}
+}
