@@ -39,3 +39,9 @@
 .il-admin-form>small{color:#66758a;line-height:1.5}
 .il-message{padding:11px 14px;border-radius:9px;background:#eef8f4;color:#176449;margin:12px 0}
 @media(max-width:720px){.il-form-grid{grid-template-columns:1fr}.il-form-grid textarea{grid-column:auto}.il-admin-form{padding:15px}.il-row-actions{min-width:150px}}
+
+.il-document-overlay{position:fixed;inset:0;z-index:1000;background:rgba(5,17,35,.72);display:grid;place-items:center;padding:20px}
+.il-document-modal{width:min(920px,96vw);height:min(82vh,850px);background:#fff;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.il-document-modal>button{align-self:flex-end;border:0;background:#eef2f5;border-radius:8px;padding:6px 12px;font-size:22px;cursor:pointer}
+.il-document-modal iframe{width:100%;height:100%;border:0;background:#f4f6f8}
+.il-document-modal a{color:#087c61;font-weight:650}
