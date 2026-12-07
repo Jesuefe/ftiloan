@@ -109,7 +109,7 @@ export default function App() {
           <Routes>
             <Route path="/investluck/*" element={<InvestLuckApp/>}/>
             <Route path="/admin-select" element={<AdminProductSelector/>}/>
-            {/* Auth */>
+            {/* Auth */}
             <Route element={<AuthLayout/>}>
               <Route path="/login"    element={<Login/>}/>
               <Route path="/register" element={<Register/>}/>
