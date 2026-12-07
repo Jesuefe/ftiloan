@@ -28,7 +28,7 @@ const faqs = [
 
 function Brand({ light = false }) {
   return <a className={`fti-brand ${light ? 'is-light' : ''}`} href="#top" aria-label="FTI Financial home">
-    <span className="fti-brand-mark">F</span>
+    <img className="fti-brand-logo" src="https://video.showmine.ng/i/b82ae0f06e-fti-logo.png" alt="FTI Financial logo" />
     <span className="fti-brand-word">FTI<span>FINANCIAL</span></span>
   </a>
 }
