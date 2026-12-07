@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useAuthStore } from '@/store/authStore'
+import LandingPage from '@/pages/public/LandingPage'
 
 // Layouts
 import { AppLayout }      from '@/components/layout/AppLayout'
@@ -231,7 +232,7 @@ export default function App() {
             </Route>
 
             {/* Redirects */}
-            <Route path="/" element={<Navigate to="/login" replace/>}/>
+            <Route path="/" element={<LandingPage/>}/>
             <Route path="*" element={<Navigate to="/login" replace/>}/>
           </Routes>
         </AppInit>
