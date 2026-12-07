@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import LandingPage from '@/pages/public/LandingPage'
-import InvestLuckApp from '@/pages/investluck/InvestLuckApp'
+import InvestLuckApp, { AdminProductSelector } from '@/pages/investluck/InvestLuckApp'
 
 // Layouts
 import { AppLayout }      from '@/components/layout/AppLayout'
@@ -108,6 +108,7 @@ export default function App() {
         <AppInit>
           <Routes>
             <Route path="/investluck/*" element={<InvestLuckApp/>}/>
+            <Route path="/admin-select" element={<AdminProductSelector/>}/>
             {/* Auth */>
             <Route element={<AuthLayout/>}>
               <Route path="/login"    element={<Login/>}/>
