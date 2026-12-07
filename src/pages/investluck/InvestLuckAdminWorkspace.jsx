@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Search, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X, Eye } from 'lucide-react'
 import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuck.css'
 
 const roles = {
-  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team'],
-  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team'],
+  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications'],
+  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications'],
   investment_admin: ['overview','customers','kyc','products','applications','accounts'],
   finance: ['overview','accounts','funding','withdrawals','ledger','statements'],
   compliance: ['overview','customers','kyc','products','applications','audit'],
@@ -20,48 +20,144 @@ const modules = [
   ['withdrawals','Withdrawals',Activity],['ledger','Ledger',FileText],['statements','Statements',FileText],
   ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users]
 ]
-const money = (n,c='NGN') => new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100)
+const money = (n,c='NGN') => { try { return new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100) } catch { return ((Number(n)||0)/100).toFixed(2)+' '+c } }
+const date = v => v ? new Date(v).toLocaleString() : '—'
 function Table({columns,rows,empty='No records found'}) {
-  return <div className="il-table"><table><thead><tr>{columns.map(c=><th key={c.label}>{c.label}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={r.id||i}>{columns.map(c=><td key={c.label}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length}>{empty}</td></tr>}</tbody></table></div>
+  return <div className="il-table"><table><thead><tr>{columns.map(c=><th key={c.label}>{c.label}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={r.id||r.user_id||i}>{columns.map(c=><td key={c.label}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length}>{empty}</td></tr>}</tbody></table></div>
 }
 export default function InvestLuckAdminWorkspace() {
   const [session,setSession]=useState(null),[membership,setMembership]=useState(null),[adminProfile,setAdminProfile]=useState(null),[section,setSection]=useState('overview')
-  const [data,setData]=useState([]),[stats,setStats]=useState({}),[query,setQuery]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true)
+  const [data,setData]=useState([]),[stats,setStats]=useState({}),[query,setQuery]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false)
+  const [docUrl,setDocUrl]=useState(''),[docLoading,setDocLoading]=useState(false)
+  const [product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
+  const [team,setTeam]=useState({userId:'',role:'support'})
   const nav=useNavigate()
-  useEffect(()=>{let alive=true;(async()=>{const {data:{session:s}}=await db.auth.getSession();if(!alive)return;setSession(s);if(!s){setLoading(false);return}const {data:m,error:e}=await db.from('admin_memberships').select('role,is_active').eq('user_id',s.user.id).maybeSingle();if(!alive)return;if(e||!m?.is_active){setError('This account does not have active InvestLuck administrator access.');setLoading(false);return}setMembership(m);const {data:profile}=await db.from('profiles').select('full_name').eq('id',s.user.id).maybeSingle();if(!alive)return;setAdminProfile(profile);setLoading(false)})();return()=>{alive=false}},[])
   const allowed=roles[membership?.role]||[]
-  useEffect(()=>{if(!membership)return;let active=true;(async()=>{setError('');setData([]);const configs={
-    customers:['profiles','id,full_name,phone,country_code,preferred_currency,created_at','created_at'],
-    kyc:['kyc_submissions','id,user_id,status,legal_name,country_code,document_type,created_at','created_at'],
-    products:['investment_products','id,code,name,currency,minimum_amount_minor,term_days,is_published,accepts_applications','created_at'],
-    applications:['investment_applications','id,user_id,product_id,requested_amount_minor,currency,status,submitted_at','created_at'],
-    accounts:['investor_accounts','id,user_id,account_reference,currency,status,created_at','created_at'],
-    funding:['funding_transactions','id,user_id,investor_account_id,amount_minor,currency,provider,status,created_at','created_at'],
-    withdrawals:['withdrawal_requests','id,user_id,investor_account_id,amount_minor,currency,status,requested_at','requested_at'],
-    ledger:['ledger_entries','id,ledger_account_id,entry_kind,amount_minor,currency,source_type,source_id,posted_at','posted_at'],
-    statements:['statements','id,user_id,investor_account_id,period_start,period_end,generated_at','generated_at'],
-    notifications:['notifications','id,user_id,title,category,read_at,created_at','created_at'],
-    audit:['audit_logs','id,actor_user_id,action,entity_type,entity_id,created_at','created_at'],
-    team:['admin_memberships','user_id,role,is_active,created_at','created_at']
+  async function loadSection(target=section) {
+    if(!membership)return
+    setError('');setNotice('');setData([])
+    const configs={
+      customers:['profiles','id,full_name,phone,country_code,preferred_currency,created_at','created_at'],
+      kyc:['kyc_submissions','id,user_id,status,legal_name,country_code,document_type,document_storage_path,selfie_storage_path,rejection_reason,created_at','created_at'],
+      products:['investment_products','id,code,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,risk_disclosure,terms_version,is_published,accepts_applications','created_at'],
+      applications:['investment_applications','id,user_id,product_id,requested_amount_minor,currency,status,decision_note,submitted_at','created_at'],
+      accounts:['investor_accounts','id,user_id,account_reference,currency,status,created_at','created_at'],
+      funding:['funding_transactions','id,user_id,investor_account_id,amount_minor,currency,provider,status,created_at','created_at'],
+      withdrawals:['withdrawal_requests','id,user_id,investor_account_id,amount_minor,currency,status,rejection_reason,requested_at','requested_at'],
+      ledger:['ledger_entries','id,ledger_account_id,entry_kind,amount_minor,currency,source_type,source_id,posted_at','posted_at'],
+      statements:['statements','id,user_id,investor_account_id,period_start,period_end,generated_at','generated_at'],
+      notifications:['notifications','id,user_id,title,category,read_at,created_at','created_at'],
+      audit:['audit_logs','id,actor_user_id,action,entity_type,entity_id,before_data,after_data,created_at','created_at'],
+      team:['admin_memberships','user_id,role,is_active,created_at','created_at']
+    }
+    if(target==='overview') {
+      const names=['profiles','kyc_submissions','investment_products','investment_applications','investor_accounts','funding_transactions','withdrawal_requests']
+      const counts=await Promise.all(names.map(t=>db.from(t).select('*',{count:'exact',head:true})))
+      setStats(Object.fromEntries(names.map((n,i)=>[n,counts[i].count||0])))
+      const errs=counts.find(x=>x.error);if(errs)setError(errs.error.message)
+      return
+    }
+    const cfg=configs[target];if(!cfg)return
+    const {data:rows,error:e}=await db.from(cfg[0]).select(cfg[1]).order(cfg[2],{ascending:false}).limit(100)
+    if(e)setError(e.message);else setData(rows||[])
   }
-  if(section==='overview'){
-    const names=['profiles','kyc_submissions','investment_products','investment_applications','investor_accounts','funding_transactions','withdrawal_requests']
-    const counts=await Promise.all(names.map(t=>db.from(t).select('*',{count:'exact',head:true})))
-    if(active)setStats(Object.fromEntries(names.map((n,i)=>[n,counts[i].count||0])))
-    return
-  }
-  const cfg=configs[section];if(!cfg)return
-  const {data:rows,error:e}=await db.from(cfg[0]).select(cfg[1]).order(cfg[2],{ascending:false}).limit(100)
-  if(active){if(e)setError(e.message);else setData(rows||[])}
-  })();return()=>{active=false}},[section,membership])
+  useEffect(()=>{let alive=true;(async()=>{const {data:{session:s}}=await db.auth.getSession();if(!alive)return;setSession(s);if(!s){setLoading(false);return}
+    const {data:m,error:e}=await db.from('admin_memberships').select('role,is_active').eq('user_id',s.user.id).maybeSingle()
+    if(!alive)return;if(e||!m?.is_active){setError('This account does not have active InvestLuck administrator access.');setLoading(false);return}
+    setMembership(m);const {data:profile}=await db.from('profiles').select('full_name').eq('id',s.user.id).maybeSingle();if(!alive)return;setAdminProfile(profile);setLoading(false)
+  })();return()=>{alive=false}},[])
+  useEffect(()=>{if(membership)loadSection(section)},[section,membership])
   const filtered=useMemo(()=>data.filter(r=>JSON.stringify(r).toLowerCase().includes(query.toLowerCase())),[data,query])
   async function signOut(){await db.auth.signOut();nav('/investluck/admin/login')}
+  async function perform(label,fn){
+    setBusy(true);setError('');setNotice('')
+    try { const result=await fn();if(result?.error)throw result.error;setNotice(label);await loadSection(section) }
+    catch(e){setError(e.message||'The action could not be completed.')}
+    finally{setBusy(false)}
+  }
+  async function reviewKyc(row,status){
+    const reason=status==='rejected'?window.prompt('Enter the reason for rejecting this KYC submission:'):null
+    if(status==='rejected'&&!reason?.trim())return
+    await perform('KYC decision saved and recorded in the audit trail.',()=>db.from('kyc_submissions').update({status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),rejection_reason:status==='rejected'?reason.trim():null,updated_at:new Date().toISOString()}).eq('id',row.id))
+  }
+  async function reviewApplication(row,status){
+    const note=status==='rejected'?window.prompt('Enter the reason for rejecting this application:'):window.prompt('Add an internal review note (optional):')
+    if(status==='rejected'&&!note?.trim())return
+    await perform('Application review saved and recorded in the audit trail.',()=>db.from('investment_applications').update({status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),decision_note:note?.trim()||null,updated_at:new Date().toISOString()}).eq('id',row.id))
+  }
+  async function reviewWithdrawal(row,status){
+    const reason=status==='rejected'?window.prompt('Enter the reason for rejecting this withdrawal:'):null
+    if(status==='rejected'&&!reason?.trim())return
+    await perform(status==='approved'?'Withdrawal approved for separate payment processing. No money has been sent.':'Withdrawal rejected and audited.',()=>db.from('withdrawal_requests').update({status,reviewed_by:session.user.id,reviewed_at:new Date().toISOString(),rejection_reason:status==='rejected'?reason.trim():null}).eq('id',row.id))
+  }
+  async function viewKycDocument(path){
+    if(!path)return
+    setDocLoading(true);setDocUrl('');setError('')
+    const {data:result,error:e}=await db.storage.from('investluck-kyc').createSignedUrl(path,300)
+    if(e)setError(e.message);else setDocUrl(result.signedUrl)
+    setDocLoading(false)
+  }
+  async function saveProduct(e){
+    e.preventDefault()
+    const payload={code:product.code.trim().toUpperCase(),name:product.name.trim(),description:product.description.trim()||null,currency:product.currency.toUpperCase(),minimum_amount_minor:Math.round(Number(product.minimum)*100),maximum_amount_minor:product.maximum?Math.round(Number(product.maximum)*100):null,term_days:product.term?Number(product.term):null,indicative_rate:product.rate?Number(product.rate):null,rate_type:product.rateType,risk_disclosure:product.risk.trim(),terms_version:product.terms.trim(),is_published:false,accepts_applications:false}
+    await perform('Investment product created as an unpublished draft.',()=>db.from('investment_products').insert(payload))
+    setProduct({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
+  }
+  async function toggleProduct(row,field,value){
+    if(field==='is_published'&&value&&(!row.risk_disclosure?.trim()||!row.terms_version?.trim())){setError('Add a risk disclosure and terms version before publishing this product.');return}
+    await perform(field==='is_published'?(value?'Product published.':'Product unpublished.'):(value?'Applications opened.':'Applications closed.'),()=>db.from('investment_products').update({[field]:value}).eq('id',row.id))
+  }
+  async function addAdmin(e){
+    e.preventDefault()
+    await perform('Administrator membership added.',()=>db.from('admin_memberships').insert({user_id:team.userId.trim(),role:team.role,is_active:true,created_by:session.user.id}))
+    setTeam({userId:'',role:'support'})
+  }
+  async function updateAdmin(row,patch){
+    if(row.user_id===session.user.id&&patch.is_active===false){setError('You cannot deactivate your own owner session.');return}
+    await perform('Administrator access updated.',()=>db.from('admin_memberships').update(patch).eq('user_id',row.user_id))
+  }
   if(loading)return <div className="il-loading">Checking administrator access…</div>
   if(!session)return <main className="il-auth"><section className="il-auth-intro"><Link to="/" className="il-brand"><b>FTI</b> FINANCIAL</Link><div><small>INVESTLUCK ADMIN</small><h1>Administrator sign-in required.</h1><p>Use your approved InvestLuck administrator account.</p></div></section><section className="il-auth-form"><div className="il-form-inner"><h2>Sign in to InvestLuck</h2><Link to="/investluck/admin/login">Continue to administrator login →</Link></div></section></main>
   if(!membership)return <div className="il-content"><div className="il-empty"><ShieldCheck/><h2>Access restricted</h2><p>{error}</p><button onClick={signOut}>Sign out</button></div></div>
-  if(!allowed.includes(section))setSection('overview')
   const current=modules.find(m=>m[0]===section)||modules[0]
-  return <div className="il-shell"><aside className="il-side"><Link to="/investluck/admin" className="il-brand"><b>FTI</b> FINANCIAL</Link><small className="il-label">INVESTLUCK ADMIN</small><nav>{modules.filter(m=>allowed.includes(m[0])).map(([id,label,Icon])=><button key={id} className={section===id?'active':''} onClick={()=>{setSection(id);setQuery('')}}><Icon size={17}/>{label}</button>)}</nav><button className="il-signout" onClick={signOut}><LogOut size={17}/> Sign out</button></aside><main className="il-main"><header className="il-admin-header"><div className="il-admin-header-title"><span>INVESTLUCK ADMINISTRATION</span><b className="il-role-pill">{membership.role.replaceAll('_',' ').toUpperCase()}</b></div><div className="il-admin-identity"><div className="il-admin-avatar">{(adminProfile?.full_name||session.user.email||'A').trim().charAt(0).toUpperCase()}</div><div className="il-admin-identity-copy"><strong>{adminProfile?.full_name||'InvestLuck Administrator'}</strong><small>{session.user.email}</small></div><button className="il-header-signout" onClick={signOut}><LogOut size={16}/> Sign out</button></div></header><div className="il-content"><div className="il-title"><small>FTI FINANCIAL · INVESTLUCK</small><h1>{current[1]}</h1><p>Read-only administration workspace · {membership.role.replace('_',' ')}</p></div>
-  {section==='overview'?<><div className="il-stats">{[['Customers',stats.profiles],['KYC submissions',stats.kyc_submissions],['Products',stats.investment_products],['Applications',stats.investment_applications],['Investor accounts',stats.investor_accounts],['Funding records',stats.funding_transactions],['Withdrawal requests',stats.withdrawal_requests]].map(([l,v])=><article key={l}><small>{l.toUpperCase()}</small><strong>{v??'—'}</strong><span>Records in InvestLuck</span></article>)}</div><div className="il-empty"><ShieldCheck/><h3>Financial controls are protected</h3><p>This first admin release is read-only. KYC decisions, product publication, funding confirmation and withdrawal execution will be enabled only through audited server-side approval workflows.</p></div></>:<><div className="il-heading"><h2>{current[1]} · latest 100</h2><label style={{display:'flex',gap:8,alignItems:'center'}}><Search size={16}/><input placeholder="Search records" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>{error&&<p className="il-message">{error}</p>}{section==='customers'&&<Table rows={filtered} columns={[{label:'Customer',key:'full_name'},{label:'Phone',key:'phone'},{label:'Country',key:'country_code'},{label:'Currency',key:'preferred_currency'},{label:'Joined',render:r=>new Date(r.created_at).toLocaleDateString()}]}/ >}{section==='kyc'&&<Table rows={filtered} columns={[{label:'Applicant',key:'legal_name'},{label:'User ID',key:'user_id'},{label:'Document',key:'document_type'},{label:'Country',key:'country_code'},{label:'Status',key:'status'},{label:'Submitted',render:r=>new Date(r.created_at).toLocaleDateString()}]}/ >}{section==='products'&&<Table rows={filtered} columns={[{label:'Product',key:'name'},{label:'Code',key:'code'},{label:'Currency',key:'currency'},{label:'Minimum',render:r=>money(r.minimum_amount_minor,r.currency)},{label:'Term',render:r=>r.term_days? r.term_days+' days':'—'},{label:'Published',render:r=>r.is_published?'Yes':'No'},{label:'Applications',render:r=>r.accepts_applications?'Open':'Closed'}]}/ >}{section==='applications'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Product ID',key:'product_id'},{label:'Requested',render:r=>money(r.requested_amount_minor,r.currency)},{label:'Status',key:'status'},{label:'Submitted',key:'submitted_at'}]}/ >}{section==='accounts'&&<Table rows={filtered} columns={[{label:'Reference',key:'account_reference'},{label:'Customer ID',key:'user_id'},{label:'Currency',key:'currency'},{label:'Status',key:'status'}]}/ >}{section==='funding'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Provider',key:'provider'},{label:'Status',key:'status'},{label:'Date',render:r=>new Date(r.created_at).toLocaleString()}]}/ >}{section==='withdrawals'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Account ID',key:'investor_account_id'},{label:'Status',key:'status'},{label:'Requested',render:r=>new Date(r.requested_at).toLocaleString()}]}/ >}{section==='ledger'&&<Table rows={filtered} columns={[{label:'Account ID',key:'ledger_account_id'},{label:'Entry',key:'entry_kind'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Source',key:'source_type'},{label:'Posted',render:r=>new Date(r.posted_at).toLocaleString()}]}/ >}{section==='statements'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Account ID',key:'investor_account_id'},{label:'Period',render:r=>r.period_start+' — '+r.period_end},{label:'Generated',render:r=>new Date(r.generated_at).toLocaleDateString()}]}/ >}{section==='notifications'&&<Table rows={filtered} columns={[{label:'Title',key:'title'},{label:'Category',key:'category'},{label:'Customer ID',key:'user_id'},{label:'Read',render:r=>r.read_at?'Yes':'No'}]}/ >}{section==='audit'&&<Table rows={filtered} columns={[{label:'Actor',key:'actor_user_id'},{label:'Action',key:'action'},{label:'Entity',key:'entity_type'},{label:'Entity ID',key:'entity_id'},{label:'Date',render:r=>new Date(r.created_at).toLocaleString()}]}/ >}{section==='team'&&<Table rows={filtered} columns={[{label:'Admin user ID',key:'user_id'},{label:'Role',key:'role'},{label:'Active',render:r=>r.is_active?'Yes':'No'},{label:'Added',render:r=>new Date(r.created_at).toLocaleDateString()}]}/ >}</>}
+  const canInvest=['owner','super_admin','investment_admin'].includes(membership.role)
+  const canReviewKyc=['owner','super_admin','investment_admin','compliance'].includes(membership.role)
+  const canFinance=['owner','super_admin','finance'].includes(membership.role)
+  const ActionButton=({children,onClick,disabled=false})=><button className="il-action-button" disabled={busy||disabled} onClick={onClick}>{children}</button>
+  return <div className="il-shell"><aside className="il-side"><Link to="/investluck/admin" className="il-brand"><b>FTI</b> FINANCIAL</Link><small className="il-label">INVESTLUCK ADMIN</small><nav>{modules.filter(m=>allowed.includes(m[0])).map(([id,label,Icon])=><button key={id} className={section===id?'active':''} onClick={()=>{setSection(id);setQuery('')}}><Icon size={17}/>{label}</button>)}</nav><button className="il-signout" onClick={signOut}><LogOut size={17}/> Sign out</button></aside>
+  <main className="il-main"><header className="il-admin-header"><div className="il-admin-header-title"><span>INVESTLUCK ADMINISTRATION</span><b className="il-role-pill">{membership.role.replaceAll('_',' ').toUpperCase()}</b></div><div className="il-admin-identity"><div className="il-admin-avatar">{(adminProfile?.full_name||session.user.email||'A').trim().charAt(0).toUpperCase()}</div><div className="il-admin-identity-copy"><strong>{adminProfile?.full_name||'InvestLuck Administrator'}</strong><small>{session.user.email}</small></div><button className="il-header-signout" onClick={signOut}><LogOut size={16}/> Sign out</button></div></header>
+  <div className="il-content"><div className="il-title"><small>FTI FINANCIAL · INVESTLUCK</small><h1>{current[1]}</h1><p>Live operations workspace · {membership.role.replaceAll('_',' ')}</p></div>
+  {error&&<p className="il-message">{error}</p>}{notice&&<p className="il-message" role="status">{notice}</p>}
+  {section==='overview'?<><div className="il-stats">{[['Customers',stats.profiles],['KYC submissions',stats.kyc_submissions],['Products',stats.investment_products],['Applications',stats.investment_applications],['Investor accounts',stats.investor_accounts],['Funding records',stats.funding_transactions],['Withdrawal requests',stats.withdrawal_requests]].map(([l,v])=><article key={l}><small>{l.toUpperCase()}</small><strong>{v??'—'}</strong><span>Live database records</span></article>)}</div><div className="il-heading"><h2>Operations overview</h2><ActionButton onClick={()=>loadSection('overview')}><RefreshCw size={15}/> Refresh</ActionButton></div><div className="il-empty"><ShieldCheck/><h3>Audited operational controls enabled</h3><p>Manage customer verification, products, applications, administrator access and withdrawal decisions. Funding confirmations, ledger postings and actual payouts remain protected from manual dashboard edits.</p></div></>:
+  <>
+  <div className="il-heading"><h2>{current[1]} · latest 100</h2><label style={{display:'flex',gap:8,alignItems:'center'}}><Search size={16}/><input placeholder="Search records" value={query} onChange={e=>setQuery(e.target.value)}/></label><ActionButton onClick={()=>loadSection()}><RefreshCw size={15}/> Refresh</ActionButton></div>
+  {section==='products'&&canInvest&&<form className="il-admin-form" onSubmit={saveProduct}><h3><Plus size={17}/> Create investment product</h3><div className="il-form-grid">
+    <input required placeholder="Product code (e.g. FIXED90)" value={product.code} onChange={e=>setProduct({...product,code:e.target.value})}/>
+    <input required placeholder="Product name" value={product.name} onChange={e=>setProduct({...product,name:e.target.value})}/>
+    <input placeholder="Description" value={product.description} onChange={e=>setProduct({...product,description:e.target.value})}/>
+    <select value={product.currency} onChange={e=>setProduct({...product,currency:e.target.value})}><option>NGN</option><option>RWF</option><option>USD</option><option>GHS</option><option>KES</option></select>
+    <input required type="number" min="0.01" step="0.01" placeholder="Minimum amount" value={product.minimum} onChange={e=>setProduct({...product,minimum:e.target.value})}/>
+    <input type="number" min="0" step="0.01" placeholder="Maximum amount (optional)" value={product.maximum} onChange={e=>setProduct({...product,maximum:e.target.value})}/>
+    <input type="number" min="1" placeholder="Term days" value={product.term} onChange={e=>setProduct({...product,term:e.target.value})}/>
+    <input type="number" min="0" step="0.01" placeholder="Indicative rate (%)" value={product.rate} onChange={e=>setProduct({...product,rate:e.target.value})}/>
+    <select value={product.rateType} onChange={e=>setProduct({...product,rateType:e.target.value})}><option value="fixed">Fixed rate</option><option value="variable">Variable rate</option><option value="target">Target rate</option><option value="none">No stated rate</option></select>
+    <input required placeholder="Terms version (e.g. v1.0)" value={product.terms} onChange={e=>setProduct({...product,terms:e.target.value})}/>
+    <textarea required placeholder="Risk disclosure shown to customers" value={product.risk} onChange={e=>setProduct({...product,risk:e.target.value})}/>
+    </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
+  {section==='team'&&membership.role==='owner'&&<form className="il-admin-form" onSubmit={addAdmin}><h3><Plus size={17}/> Add existing registered user as administrator</h3><div className="il-form-grid"><input required placeholder="Existing user's Supabase UUID" value={team.userId} onChange={e=>setTeam({...team,userId:e.target.value})}/><select value={team.role} onChange={e=>setTeam({...team,role:e.target.value})}>{['super_admin','investment_admin','finance','compliance','support','auditor'].map(r=><option key={r} value={r}>{r.replaceAll('_',' ')}</option>)}</select></div><button className="il-primary-button" disabled={busy}>Grant administrator access</button><small>Only add an existing authenticated user ID. Do not share passwords or create an account from this screen.</small></form>}
+  {section==='customers'&&<Table rows={filtered} columns={[{label:'Customer',key:'full_name'},{label:'Phone',key:'phone'},{label:'Country',key:'country_code'},{label:'Currency',key:'preferred_currency'},{label:'Joined',render:r=>date(r.created_at)}]}/>}
+  {section==='kyc'&&<Table rows={filtered} columns={[{label:'Applicant',key:'legal_name'},{label:'User ID',key:'user_id'},{label:'Document',key:'document_type'},{label:'Country',key:'country_code'},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.created_at)},{label:'Documents',render:r=><span className="il-row-actions"><ActionButton disabled={!r.document_storage_path||docLoading} onClick={()=>viewKycDocument(r.document_storage_path)}><Eye size={14}/> ID</ActionButton><ActionButton disabled={!r.selfie_storage_path||docLoading} onClick={()=>viewKycDocument(r.selfie_storage_path)}><Eye size={14}/> Selfie</ActionButton></span>},{label:'Decision',render:r=>canReviewKyc&&['pending','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewKyc(r,'verified')}><Check size={14}/> Verify</ActionButton><ActionButton onClick={()=>reviewKyc(r,'rejected')}><X size={14}/> Reject</ActionButton></span>:'—'}]}/>}
+  {section==='products'&&<Table rows={filtered} columns={[{label:'Product',key:'name'},{label:'Code',key:'code'},{label:'Currency',key:'currency'},{label:'Minimum',render:r=>money(r.minimum_amount_minor,r.currency)},{label:'Term',render:r=>r.term_days?r.term_days+' days':'—'},{label:'Published',render:r=>r.is_published?'Yes':'No'},{label:'Applications',render:r=>r.accepts_applications?'Open':'Closed'},{label:'Controls',render:r=>canInvest?<span className="il-row-actions"><ActionButton onClick={()=>toggleProduct(r,'is_published',!r.is_published)}>{r.is_published?'Unpublish':'Publish'}</ActionButton><ActionButton disabled={!r.is_published} onClick={()=>toggleProduct(r,'accepts_applications',!r.accepts_applications)}>{r.accepts_applications?'Close applications':'Open applications'}</ActionButton></span>:'—'}]}/>}
+  {section==='applications'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Product ID',key:'product_id'},{label:'Requested',render:r=>money(r.requested_amount_minor,r.currency)},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.submitted_at)},{label:'Decision',render:r=>canInvest&&['submitted','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewApplication(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewApplication(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewApplication(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
+  {section==='accounts'&&<Table rows={filtered} columns={[{label:'Reference',key:'account_reference'},{label:'Customer ID',key:'user_id'},{label:'Currency',key:'currency'},{label:'Status',key:'status'}]}/>}
+  {section==='funding'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Provider',key:'provider'},{label:'Status',key:'status'},{label:'Date',render:r=>date(r.created_at)}]}/>}
+  {section==='withdrawals'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Account ID',key:'investor_account_id'},{label:'Status',key:'status'},{label:'Requested',render:r=>date(r.requested_at)},{label:'Review',render:r=>canFinance&&['requested','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewWithdrawal(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
+  {section==='ledger'&&<Table rows={filtered} columns={[{label:'Account ID',key:'ledger_account_id'},{label:'Entry',key:'entry_kind'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Source',key:'source_type'},{label:'Posted',render:r=>date(r.posted_at)}]}/>}
+  {section==='statements'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Account ID',key:'investor_account_id'},{label:'Period',render:r=>r.period_start+' — '+r.period_end},{label:'Generated',render:r=>date(r.generated_at)}]}/>}
+  {section==='notifications'&&<Table rows={filtered} columns={[{label:'Title',key:'title'},{label:'Category',key:'category'},{label:'Customer ID',key:'user_id'},{label:'Read',render:r=>r.read_at?'Yes':'No'}]}/>}
+  {section==='audit'&&<Table rows={filtered} columns={[{label:'Actor',key:'actor_user_id'},{label:'Action',key:'action'},{label:'Entity',key:'entity_type'},{label:'Entity ID',key:'entity_id'},{label:'Date',render:r=>date(r.created_at)}]}/>}
+  {section==='team'&&<Table rows={filtered} columns={[{label:'Admin user ID',key:'user_id'},{label:'Role',key:'role'},{label:'Active',render:r=>r.is_active?'Yes':'No'},{label:'Added',render:r=>date(r.created_at)},{label:'Access',render:r=>membership.role==='owner'?<span className="il-row-actions"><select aria-label="Administrator role" value={r.role} onChange={e=>updateAdmin(r,{role:e.target.value})}>{['super_admin','investment_admin','finance','compliance','support','auditor'].map(x=><option key={x}>{x}</option>)}</select><ActionButton onClick={()=>updateAdmin(r,{is_active:!r.is_active})}>{r.is_active?'Deactivate':'Reactivate'}</ActionButton></span>:'—'}]}/>}
+  </>}
+  {docUrl&&<div className="il-document-overlay" role="dialog" aria-modal="true"><div className="il-document-modal"><button onClick={()=>setDocUrl('')} aria-label="Close document preview">×</button><iframe title="KYC document preview" src={docUrl}/><a href={docUrl} target="_blank" rel="noreferrer">Open document in a new tab</a></div></div>}
   </div></main></div>
 }
