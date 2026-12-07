@@ -37,3 +37,40 @@
 .fti-footer .fti-brand-mark{background:#00D690;color:#051D67}
 .fti-service-watermark{color:#051D670d}
 .service-invest .fti-service-watermark{color:#051D670d}
+
+/* Brand hierarchy correction: green is primary; navy is the supporting colour. */
+.fti-site{--pine:#00D690;--pine2:#00bd80;--ink:#051D67;--mint:#00D690;--gold:#00D690;color:#051D67}
+.fti-topline,.fti-hero,.fti-how,.fti-contact{background:#00D690;color:#051D67}
+.fti-footer{background:#051D67;color:#fff}
+.fti-topline,.fti-topline-right{color:#051D67}
+.fti-brand{color:#051D67}
+.fti-brand-mark,.fti-footer .fti-brand-mark{background:#00D690;color:#051D67}
+.fti-button-dark{background:#051D67;color:#fff}
+.fti-button-dark:hover{background:#082878}
+.fti-button-lime{background:#051D67;color:#fff}
+.fti-button-lime:hover{background:#082878}
+.fti-hero h1,.fti-hero-lede,.fti-hero-proof,.fti-text-link,.fti-hero-bottom,.fti-art-label{color:#051D67}
+.fti-hero h1 em,.fti-how h2 em,.fti-contact h2 em{color:#fff}
+.fti-eyebrow,.fti-eyebrow-dot,.fti-proof-icon,.fti-step-num,.fti-step-arrow,.fti-kicker-light{color:#051D67}
+.fti-eyebrow-dot,.label-dot{background:#051D67}
+.fti-proof-icon{border-color:#051D67}
+.fti-proof-divider,.fti-bottom-line{background:#051D67}
+.fti-hero-bottom{border-color:#051D6740}
+.fti-hero:before{background:radial-gradient(ellipse at 78% 40%,rgba(255,255,255,.25),transparent 37%),linear-gradient(110deg,transparent 50%,rgba(5,29,103,.05))}
+.fti-art-glow{background:#ffffff40}
+.fti-orbit{border-color:#051D6730}
+.fti-growth-card{color:#051D67}
+.fti-growth-icon{background:#e5fff5;color:#008b61}
+.fti-growth-arrow{background:#051D67;color:#00D690}
+.fti-float-card{color:#051D67}
+.fti-how-intro>p,.fti-contact-inner>div:first-child>p,.fti-step p,.fti-contact-email{color:#051D67}
+.fti-button-outline{border-color:#051D67;color:#051D67}
+.fti-button-outline:hover{background:#051D6710}
+.fti-steps,.fti-step{border-color:#051D6740}
+.fti-contact-orbit{border-color:#051D6725;box-shadow:0 0 0 45px #ffffff20,0 0 0 90px #ffffff12}
+.fti-footer .fti-brand.is-light{color:#fff}
+.fti-footer .fti-brand.is-light .fti-brand-word span{color:#c1cdea}
+.fti-footer-main>div:first-child>p,.fti-footer-bottom{color:#c1cdea}
+.fti-footer-links b{color:#fff}
+.fti-footer-links a{color:#c1cdea}
+.fti-footer-links a:hover{color:#00D690}
