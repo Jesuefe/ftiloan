@@ -8,3 +8,18 @@
 .il-heading label input{padding:10px;border:1px solid #dfe7e5;border-radius:7px;font:12px 'DM Sans',sans-serif;max-width:220px}
 .il-content .il-stats{margin-bottom:20px}
 @media(max-width:600px){.il-side nav button{font-size:11px;padding:10px}}
+
+
+/* InvestLuck admin identity and persistent sign-out controls */
+.il-admin-header{justify-content:space-between!important;gap:24px}
+.il-admin-header-title{display:flex;align-items:center;gap:12px}
+.il-admin-header-title>span{font-size:10px!important;letter-spacing:1.4px;color:#65758b!important;font-weight:800}
+.il-role-pill{display:inline-flex;align-items:center;border-radius:999px;padding:7px 10px;background:#eafff7;color:#00734f;font-size:9px;letter-spacing:1px;font-weight:800}
+.il-admin-identity{display:flex;align-items:center;gap:11px;min-width:0}
+.il-admin-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#eafff7;color:#006e4c;font:800 14px Manrope;flex:0 0 auto}
+.il-admin-identity-copy{display:grid;gap:3px;min-width:0}
+.il-admin-identity-copy strong{font-size:12px;color:#051d67;white-space:nowrap}
+.il-admin-identity-copy small{font-size:10px;color:#82909b;white-space:nowrap}
+.il-header-signout{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #e1e9e7;border-radius:7px;background:#fff;color:#536276;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.il-header-signout:hover{background:#fff5f5;border-color:#f2d6d6;color:#a33}
+@media(max-width:700px){.il-admin-header{height:auto!important;min-height:72px;padding:12px 16px!important;align-items:flex-start!important;flex-direction:column;gap:12px!important}.il-admin-identity{width:100%;flex-wrap:wrap}.il-admin-identity-copy{flex:1}.il-admin-header-title{width:100%;justify-content:space-between}}
