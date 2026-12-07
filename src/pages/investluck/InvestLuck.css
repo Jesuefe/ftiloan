@@ -23,3 +23,19 @@
 .il-header-signout{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #e1e9e7;border-radius:7px;background:#fff;color:#536276;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
 .il-header-signout:hover{background:#fff5f5;border-color:#f2d6d6;color:#a33}
 @media(max-width:700px){.il-admin-header{height:auto!important;min-height:72px;padding:12px 16px!important;align-items:flex-start!important;flex-direction:column;gap:12px!important}.il-admin-identity{width:100%;flex-wrap:wrap}.il-admin-identity-copy{flex:1}.il-admin-header-title{width:100%;justify-content:space-between}}
+
+
+/* InvestLuck operational controls */
+.il-admin-form{background:#fff;border:1px solid #e5e9ef;border-radius:16px;padding:22px;margin:18px 0 24px;display:grid;gap:14px}
+.il-admin-form h3{display:flex;align-items:center;gap:9px;margin:0;font-size:16px}
+.il-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.il-form-grid input,.il-form-grid select,.il-form-grid textarea,.il-row-actions select{width:100%;min-width:0;border:1px solid #d9e0e8;border-radius:9px;padding:11px 12px;background:#fff;color:#14243a;font:inherit}
+.il-form-grid textarea{grid-column:1/-1;min-height:88px;resize:vertical}
+.il-primary-button,.il-action-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d6e1e8;border-radius:8px;padding:8px 11px;background:#fff;color:#12334a;font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
+.il-primary-button{background:#00a879;color:#fff;border-color:#00a879;justify-self:start;padding:11px 16px}
+.il-primary-button:disabled,.il-action-button:disabled{opacity:.45;cursor:not-allowed}
+.il-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.il-row-actions .il-action-button{padding:6px 8px;font-size:12px}
+.il-admin-form>small{color:#66758a;line-height:1.5}
+.il-message{padding:11px 14px;border-radius:9px;background:#eef8f4;color:#176449;margin:12px 0}
+@media(max-width:720px){.il-form-grid{grid-template-columns:1fr}.il-form-grid textarea{grid-column:auto}.il-admin-form{padding:15px}.il-row-actions{min-width:150px}}
