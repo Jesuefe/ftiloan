@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X, Eye } from 'lucide-react'
+import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X, Eye, KeyRound } from 'lucide-react'
 import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuck.css'
 
 const roles = {
-  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications'],
-  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications'],
+  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments'],
+  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments'],
   investment_admin: ['overview','customers','kyc','products','applications','accounts'],
   finance: ['overview','accounts','funding','withdrawals','ledger','statements'],
   compliance: ['overview','customers','kyc','products','applications','audit'],
@@ -18,7 +18,7 @@ const modules = [
   ['products','Investment products',Package],['applications','Applications',ClipboardCheck],
   ['accounts','Investor accounts',Wallet],['funding','Funding records',Banknote],
   ['withdrawals','Withdrawals',Activity],['ledger','Ledger',FileText],['statements','Statements',FileText],
-  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users]
+  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users],['payments','Payment settings',KeyRound]
 ]
 const money = (n,c='NGN') => { try { return new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100) } catch { return ((Number(n)||0)/100).toFixed(2)+' '+c } }
 const date = v => v ? new Date(v).toLocaleString() : '—'
@@ -31,6 +31,7 @@ export default function InvestLuckAdminWorkspace() {
   const [docUrl,setDocUrl]=useState(''),[docLoading,setDocLoading]=useState(false)
   const [product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
   const [team,setTeam]=useState({userId:'',role:'support'})
+  const [paySt,setPaySt]=useState(null),[payForm,setPayForm]=useState({environment:'sandbox',productId:'',apiKey:'',webhookSecret:''}),[rec,setRec]=useState({account:'',amount:'',reference:''})
   const nav=useNavigate()
   const allowed=roles[membership?.role]||[]
   async function loadSection(target=section) {
@@ -49,6 +50,11 @@ export default function InvestLuckAdminWorkspace() {
       notifications:['notifications','id,user_id,title,category,read_at,created_at','created_at'],
       audit:['audit_logs','id,actor_user_id,action,entity_type,entity_id,before_data,after_data,created_at','created_at'],
       team:['admin_memberships','user_id,role,is_active,created_at','created_at']
+    }
+    if(target==='payments') {
+      const {data:st,error:e}=await db.rpc('investluck_payment_settings_status')
+      if(e)setError(e.message);else{setPaySt(st);setPayForm(f=>({...f,environment:st.environment,productId:st.deposit_product_id||''}))}
+      return
     }
     if(target==='overview') {
       const names=['profiles','kyc_submissions','investment_products','investment_applications','investor_accounts','funding_transactions','withdrawal_requests']
@@ -107,6 +113,25 @@ export default function InvestLuckAdminWorkspace() {
     if(field==='is_published'&&value&&(!row.risk_disclosure?.trim()||!row.terms_version?.trim())){setError('Add a risk disclosure and terms version before publishing this product.');return}
     await perform(field==='is_published'?(value?'Product published.':'Product unpublished.'):(value?'Applications opened.':'Applications closed.'),()=>db.from('investment_products').update({[field]:value}).eq('id',row.id))
   }
+  async function savePayments(e){
+    e.preventDefault()
+    await perform('Payment settings saved. Secrets are stored encrypted and cannot be viewed again.',()=>db.rpc('investluck_save_payment_settings',{p_environment:payForm.environment,p_deposit_product_id:payForm.productId,p_api_key:payForm.apiKey||null,p_webhook_secret:payForm.webhookSecret||null}))
+    setPayForm(f=>({...f,apiKey:'',webhookSecret:''}))
+  }
+  async function confirmFunding(row){
+    if(!window.confirm('Confirm that '+money(row.amount_minor,row.currency)+' has really been received? This credits the investor ledger and cannot be undone.'))return
+    await perform('Funding confirmed and credited to the investor ledger.',()=>db.rpc('investluck_confirm_funding',{p_funding_id:row.id}))
+  }
+  async function recordTransfer(e){
+    e.preventDefault()
+    await perform('Transfer recorded as pending. Confirm it once the money is verified in the bank.',()=>db.rpc('investluck_record_funding',{p_account:rec.account.trim(),p_amount_minor:Math.round(Number(rec.amount)*100),p_reference:rec.reference}))
+    setRec({account:'',amount:'',reference:''})
+  }
+  async function markPaid(row){
+    const ref=window.prompt('Enter the bank or provider reference for this payout. The investor ledger will be debited '+money(row.amount_minor,row.currency)+':')
+    if(!ref?.trim())return
+    await perform('Withdrawal marked paid and the investor ledger debited.',()=>db.rpc('investluck_mark_withdrawal_paid',{p_withdrawal_id:row.id,p_provider_reference:ref.trim()}))
+  }
   async function addAdmin(e){
     e.preventDefault()
     await perform('Administrator membership added.',()=>db.from('admin_memberships').insert({user_id:team.userId.trim(),role:team.role,is_active:true,created_by:session.user.id}))
@@ -144,14 +169,25 @@ export default function InvestLuckAdminWorkspace() {
     <input required placeholder="Terms version (e.g. v1.0)" value={product.terms} onChange={e=>setProduct({...product,terms:e.target.value})}/>
     <textarea required placeholder="Risk disclosure shown to customers" value={product.risk} onChange={e=>setProduct({...product,risk:e.target.value})}/>
     </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
+  {section==='payments'&&<form className="il-admin-form" onSubmit={savePayments}><h3><KeyRound size={17}/> Bachs payment provider</h3>
+    <p>Status: API key {paySt?.api_key_set?'saved (ends in '+paySt.api_key_hint+')':'not set'} · Webhook secret {paySt?.webhook_secret_set?'saved':'not set'} · Mode {paySt?.environment||'sandbox'}</p>
+    <div className="il-form-grid">
+    <select value={payForm.environment} onChange={e=>setPayForm({...payForm,environment:e.target.value})}><option value="sandbox">Sandbox (testing)</option><option value="live">Live (real money)</option></select>
+    <input placeholder="Deposit product ID (prod_…)" value={payForm.productId} onChange={e=>setPayForm({...payForm,productId:e.target.value})}/>
+    <input type="password" autoComplete="off" placeholder={paySt?.api_key_set?'New API key (leave blank to keep current)':'Bachs secret API key (sk_sandbox_… or sk_live_…)'} value={payForm.apiKey} onChange={e=>setPayForm({...payForm,apiKey:e.target.value})}/>
+    <input type="password" autoComplete="off" placeholder={paySt?.webhook_secret_set?'New webhook signing secret (leave blank to keep current)':'Webhook signing secret'} value={payForm.webhookSecret} onChange={e=>setPayForm({...payForm,webhookSecret:e.target.value})}/>
+    </div><button className="il-primary-button" disabled={busy}>Save payment settings</button>
+    <small>Webhook URL to add in the Bachs developer portal (event: collection.succeeded): {db.supabaseUrl}/functions/v1/investluck-bachs-webhook</small>
+    <small>Keys are stored encrypted and are never shown again after saving. The deposit product must be priced in the same currency as investor accounts. Switching between sandbox and live requires entering a matching key.</small></form>}
+  {section==='funding'&&canFinance&&<form className="il-admin-form" onSubmit={recordTransfer}><h3><Plus size={17}/> Record a manual bank transfer</h3><div className="il-form-grid"><input required placeholder="Investor account ID" value={rec.account} onChange={e=>setRec({...rec,account:e.target.value})}/><input required type="number" min="0.01" step="0.01" placeholder="Amount received" value={rec.amount} onChange={e=>setRec({...rec,amount:e.target.value})}/><input required placeholder="Bank reference" value={rec.reference} onChange={e=>setRec({...rec,reference:e.target.value})}/></div><button className="il-primary-button" disabled={busy}>Record as pending</button><small>Recording does not credit the investor. Confirm the record after verifying the money in the bank statement.</small></form>}
   {section==='team'&&membership.role==='owner'&&<form className="il-admin-form" onSubmit={addAdmin}><h3><Plus size={17}/> Add existing registered user as administrator</h3><div className="il-form-grid"><input required placeholder="Existing user's Supabase UUID" value={team.userId} onChange={e=>setTeam({...team,userId:e.target.value})}/><select value={team.role} onChange={e=>setTeam({...team,role:e.target.value})}>{['super_admin','investment_admin','finance','compliance','support','auditor'].map(r=><option key={r} value={r}>{r.replaceAll('_',' ')}</option>)}</select></div><button className="il-primary-button" disabled={busy}>Grant administrator access</button><small>Only add an existing authenticated user ID. Do not share passwords or create an account from this screen.</small></form>}
   {section==='customers'&&<Table rows={filtered} columns={[{label:'Customer',key:'full_name'},{label:'Phone',key:'phone'},{label:'Country',key:'country_code'},{label:'Currency',key:'preferred_currency'},{label:'Joined',render:r=>date(r.created_at)}]}/>}
   {section==='kyc'&&<Table rows={filtered} columns={[{label:'Applicant',key:'legal_name'},{label:'User ID',key:'user_id'},{label:'Document',key:'document_type'},{label:'Country',key:'country_code'},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.created_at)},{label:'Documents',render:r=><span className="il-row-actions"><ActionButton disabled={!r.document_storage_path||docLoading} onClick={()=>viewKycDocument(r.document_storage_path)}><Eye size={14}/> ID</ActionButton><ActionButton disabled={!r.selfie_storage_path||docLoading} onClick={()=>viewKycDocument(r.selfie_storage_path)}><Eye size={14}/> Selfie</ActionButton></span>},{label:'Decision',render:r=>canReviewKyc&&['pending','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewKyc(r,'verified')}><Check size={14}/> Verify</ActionButton><ActionButton onClick={()=>reviewKyc(r,'rejected')}><X size={14}/> Reject</ActionButton></span>:'—'}]}/>}
   {section==='products'&&<Table rows={filtered} columns={[{label:'Product',key:'name'},{label:'Code',key:'code'},{label:'Currency',key:'currency'},{label:'Minimum',render:r=>money(r.minimum_amount_minor,r.currency)},{label:'Term',render:r=>r.term_days?r.term_days+' days':'—'},{label:'Published',render:r=>r.is_published?'Yes':'No'},{label:'Applications',render:r=>r.accepts_applications?'Open':'Closed'},{label:'Controls',render:r=>canInvest?<span className="il-row-actions"><ActionButton onClick={()=>toggleProduct(r,'is_published',!r.is_published)}>{r.is_published?'Unpublish':'Publish'}</ActionButton><ActionButton disabled={!r.is_published} onClick={()=>toggleProduct(r,'accepts_applications',!r.accepts_applications)}>{r.accepts_applications?'Close applications':'Open applications'}</ActionButton></span>:'—'}]}/>}
   {section==='applications'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Product ID',key:'product_id'},{label:'Requested',render:r=>money(r.requested_amount_minor,r.currency)},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.submitted_at)},{label:'Decision',render:r=>canInvest&&['submitted','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewApplication(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewApplication(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewApplication(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
   {section==='accounts'&&<Table rows={filtered} columns={[{label:'Reference',key:'account_reference'},{label:'Customer ID',key:'user_id'},{label:'Currency',key:'currency'},{label:'Status',key:'status'}]}/>}
-  {section==='funding'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Provider',key:'provider'},{label:'Status',key:'status'},{label:'Date',render:r=>date(r.created_at)}]}/>}
-  {section==='withdrawals'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Account ID',key:'investor_account_id'},{label:'Status',key:'status'},{label:'Requested',render:r=>date(r.requested_at)},{label:'Review',render:r=>canFinance&&['requested','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewWithdrawal(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
+  {section==='funding'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Provider',key:'provider'},{label:'Status',key:'status'},{label:'Date',render:r=>date(r.created_at)},{label:'Action',render:r=>canFinance&&['initiated','pending'].includes(r.status)?<ActionButton onClick={()=>confirmFunding(r)}>Confirm received</ActionButton>:'—'}]}/>}
+  {section==='withdrawals'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Account ID',key:'investor_account_id'},{label:'Status',key:'status'},{label:'Requested',render:r=>date(r.requested_at)},{label:'Review',render:r=>canFinance&&['requested','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewWithdrawal(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'rejected')}>Reject</ActionButton></span>:canFinance&&['approved','processing'].includes(r.status)?<ActionButton onClick={()=>markPaid(r)}>Mark paid</ActionButton>:'—'}]}/>}
   {section==='ledger'&&<Table rows={filtered} columns={[{label:'Account ID',key:'ledger_account_id'},{label:'Entry',key:'entry_kind'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Source',key:'source_type'},{label:'Posted',render:r=>date(r.posted_at)}]}/>}
   {section==='statements'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Account ID',key:'investor_account_id'},{label:'Period',render:r=>r.period_start+' — '+r.period_end},{label:'Generated',render:r=>date(r.generated_at)}]}/>}
   {section==='notifications'&&<Table rows={filtered} columns={[{label:'Title',key:'title'},{label:'Category',key:'category'},{label:'Customer ID',key:'user_id'},{label:'Read',render:r=>r.read_at?'Yes':'No'}]}/>}
