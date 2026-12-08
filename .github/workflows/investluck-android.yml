@@ -1,0 +1,113 @@
+name: InvestLuck Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/investluck-bachs-payments, main]
+    paths:
+      - '.github/workflows/investluck-android.yml'
+      - 'branding/investluck-android/**'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+
+      - run: npm ci
+      - name: Install Capacitor Android tooling (not in package.json)
+        run: npm install --no-save @capacitor/core@8 @capacitor/android@8 @capacitor/cli@8
+
+      - name: Build web app for InvestLuck
+        run: npm run build
+        env:
+          VITE_APP_TARGET: investluck
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_INVESTLUCK_WEB_URL: ${{ secrets.INVESTLUCK_WEB_URL }}
+
+      - name: Rebrand the Android project as InvestLuck
+        run: |
+          set -e
+          node -e "
+            const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
+            c.appId='com.investluck.app';c.appName='InvestLuck';
+            c.plugins.SplashScreen.backgroundColor='#09245F';
+            c.android.backgroundColor='#09245F';c.android.overrideUserAgent='InvestLuck-Android';
+            c.android.allowMixedContent=false;
+            fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2));"
+          sed -i 's/applicationId "com.ftiloan.app"/applicationId "com.investluck.app"/' android/app/build.gradle
+          R=android/app/src/main/res
+          sed -i 's#<string name="app_name">.*</string>#<string name="app_name">InvestLuck</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">InvestLuck</string>#; s#<string name="package_name">.*</string>#<string name="package_name">com.investluck.app</string>#; s#<string name="custom_url_scheme">.*</string>#<string name="custom_url_scheme">com.investluck.app</string>#' $R/values/strings.xml
+          B=branding/investluck-android
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n legacy adaptive <<< "$d"
+            convert $B/InvestLuck_android_playstore_512.png -resize ${legacy}x${legacy} $R/mipmap-$n/ic_launcher.png
+            cp $R/mipmap-$n/ic_launcher.png $R/mipmap-$n/ic_launcher_round.png
+            convert $B/android_adaptive_foreground.png -resize ${adaptive}x${adaptive} $R/mipmap-$n/ic_launcher_foreground.png
+            convert $B/android_adaptive_background.png -resize ${adaptive}x${adaptive} $R/mipmap-$n/ic_launcher_background.png
+          done
+          for x in ic_launcher ic_launcher_round; do
+            sed -i 's#<background android:drawable="@color/ic_launcher_background"/>#<background android:drawable="@mipmap/ic_launcher_background"/>#' $R/mipmap-anydpi-v26/$x.xml
+          done
+          # Splash: solid navy background
+          for f in $(find $R -name 'splash*.png'); do convert -size $(identify -format '%wx%h' $f) xc:'#09245F' $f; done
+          npx cap sync android
+
+      - name: Prepare signing key
+        id: key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -e
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/investluck.jks"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"; echo "KS_ALIAS=$KS_ALIAS" >> "$GITHUB_ENV"
+          else
+            # First run: create a key so the APK is installable. Download it from the artifacts and save it as secrets,
+            # otherwise every build is signed with a different key and cannot update an installed app.
+            P=$(openssl rand -hex 16)
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/investluck.jks" -alias investluck -keyalg RSA -keysize 2048 -validity 10000 -storepass "$P" -keypass "$P" -dname "CN=InvestLuck, O=FTI Financial, C=NG"
+            echo "::add-mask::$P"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "KS_PASS=$P" >> "$GITHUB_ENV"; echo "KS_ALIAS=investluck" >> "$GITHUB_ENV"
+            mkdir -p generated-key && cp "$RUNNER_TEMP/investluck.jks" generated-key/ && printf 'alias=investluck\npassword=%s\n' "$P" > generated-key/key-details.txt
+          fi
+          echo "KS_FILE=$RUNNER_TEMP/investluck.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -q
+
+      - name: Sign APK
+        run: |
+          set -e
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          IN=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          $BT/zipalign -p -f 4 "$IN" InvestLuck-aligned.apk
+          $BT/apksigner sign --ks "$KS_FILE" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --out InvestLuck.apk InvestLuck-aligned.apk
+          $BT/apksigner verify --print-certs InvestLuck.apk | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InvestLuck-apk
+          path: InvestLuck.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.generated == 'true'
+        with:
+          name: InvestLuck-signing-key-SAVE-THIS
+          path: generated-key/
+          retention-days: 7
