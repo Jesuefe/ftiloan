@@ -36,7 +36,7 @@ function FundingPanel({session}){
   e.preventDefault();const minor=Math.round(Number(amount)*100)
   if(!acct||!Number.isInteger(minor)||minor<=0){M('Enter a valid amount.');return}
   B(true);M('')
-  const {data,error}=await db.functions.invoke('investluck-bachs-checkout',{body:{account_id:acct,amount_minor:minor,success_url:webBase()+'/investluck/funding?deposit=return',cancel_url:webBase()+'/investluck/funding?deposit=cancelled'}})
+  const {data,error}=await db.functions.invoke('investluck-deposit-checkout',{body:{account_id:acct,amount_minor:minor,success_url:webBase()+'/investluck/funding?deposit=return',cancel_url:webBase()+'/investluck/funding?deposit=cancelled'}})
   if(error||!data?.checkout_url){let m=data?.error;if(!m&&error?.context?.json){try{m=(await error.context.json()).error}catch{}}B(false);M(m||error?.message||'Could not start the deposit.');return}
   window.location.href=data.checkout_url
  }

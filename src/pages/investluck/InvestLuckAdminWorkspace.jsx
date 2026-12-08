@@ -32,7 +32,7 @@ export default function InvestLuckAdminWorkspace() {
   const [docUrl,setDocUrl]=useState(''),[docLoading,setDocLoading]=useState(false)
   const [product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
   const [team,setTeam]=useState({userId:'',role:'support'})
-  const [paySt,setPaySt]=useState(null),[payForm,setPayForm]=useState({environment:'sandbox',productId:'',apiKey:'',webhookSecret:''}),[rec,setRec]=useState({account:'',amount:'',reference:''})
+  const [psKey,setPsKey]=useState(''),[paySt,setPaySt]=useState(null),[payForm,setPayForm]=useState({environment:'sandbox',productId:'',apiKey:'',webhookSecret:''}),[rec,setRec]=useState({account:'',amount:'',reference:''})
   const nav=useNavigate()
   const allowed=roles[membership?.role]||[]
   async function loadSection(target=section) {
@@ -120,6 +120,14 @@ export default function InvestLuckAdminWorkspace() {
     await perform('Payment settings saved. Secrets are stored encrypted and cannot be viewed again.',()=>db.rpc('investluck_save_payment_settings',{p_environment:payForm.environment,p_deposit_product_id:payForm.productId,p_api_key:payForm.apiKey||null,p_webhook_secret:payForm.webhookSecret||null}))
     setPayForm(f=>({...f,apiKey:'',webhookSecret:''}))
   }
+  async function savePaystack(e){
+    e.preventDefault()
+    await perform('Paystack saved and set as the active provider. The key is stored encrypted and cannot be viewed again.',()=>db.rpc('investluck_save_paystack_settings',{p_secret_key:psKey||null,p_activate:true}))
+    setPsKey('')
+  }
+  async function switchProvider(p){
+    await perform('Active payment provider changed to '+p+'.',()=>db.rpc('investluck_set_payment_provider',{p_provider:p}))
+  }
   async function confirmFunding(row){
     if(!window.confirm('Confirm that '+money(row.amount_minor,row.currency)+' has really been received? This credits the investor ledger and cannot be undone.'))return
     await perform('Funding confirmed and credited to the investor ledger.',()=>db.rpc('investluck_confirm_funding',{p_funding_id:row.id}))
@@ -172,6 +180,14 @@ export default function InvestLuckAdminWorkspace() {
     <textarea required placeholder="Risk disclosure shown to customers" value={product.risk} onChange={e=>setProduct({...product,risk:e.target.value})}/>
     </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
   {section==='documents'&&<AdminDocumentSettings rows={filtered} reload={()=>loadSection('documents')} onNotice={setNotice} onError={setError}/>}
+  {section==='payments'&&<form className="il-admin-form" onSubmit={savePaystack}><h3><KeyRound size={17}/> Paystack (recommended)</h3>
+    <p>Active provider: <b>{paySt?.provider||'bachs'}</b> · Paystack key {paySt?.paystack_key_set?'saved (ends in '+paySt.paystack_hint+', '+paySt.paystack_mode+' mode)':'not set'}</p>
+    <div className="il-form-grid"><input type="password" autoComplete="off" required={!paySt?.paystack_key_set} placeholder={paySt?.paystack_key_set?'New secret key (leave blank to keep current)':'Paystack secret key (sk_test_… or sk_live_…)'} value={psKey} onChange={e=>setPsKey(e.target.value)}/></div>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="il-primary-button" disabled={busy}>Save and use Paystack</button>
+      {paySt?.provider==='paystack'&&paySt?.api_key_set&&<button type="button" className="il-action-button" disabled={busy} onClick={()=>switchProvider('bachs')}>Switch back to Bachs</button>}
+      {paySt?.provider!=='paystack'&&paySt?.paystack_key_set&&<button type="button" className="il-action-button" disabled={busy} onClick={()=>switchProvider('paystack')}>Switch to Paystack</button>}</div>
+    <small>In the Paystack dashboard open Settings, then API Keys and Webhooks. Copy the secret key (not the public key) and set the webhook URL (test and live) to: {db.supabaseUrl}/functions/v1/investluck-paystack-webhook</small>
+    <small>Paystack signs webhooks with the same secret key, so there is no separate webhook secret. Test keys use Paystack's test cards and move no real money. The key is stored encrypted and never shown again.</small></form>}
   {section==='payments'&&<form className="il-admin-form" onSubmit={savePayments}><h3><KeyRound size={17}/> Bachs payment provider</h3>
     <p>Status: API key {paySt?.api_key_set?'saved (ends in '+paySt.api_key_hint+')':'not set'} · Webhook secret {paySt?.webhook_secret_set?'saved':'not set'} · Mode {paySt?.environment||'sandbox'}</p>
     <div className="il-form-grid">
