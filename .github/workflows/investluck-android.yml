@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       - uses: actions/setup-java@v4
         with:
@@ -42,6 +42,7 @@ jobs:
       - name: Rebrand the Android project as InvestLuck
         run: |
           set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           node -e "
             const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
             c.appId='com.investluck.app';c.appName='InvestLuck';
