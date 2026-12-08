@@ -271,24 +271,18 @@ function growthOf(inv, pays) {
 }
 
 function InvestmentCard({ inv, pays, name }) {
-  const [open, setOpen] = useState(false)
   const g = growthOf(inv, pays)
-  const due = (p) => p.status === 'scheduled' && new Date(p.due_date) <= new Date()
   return (
-    <article className="ilm-inv">
+    <Link to={'/investluck/invest/my/' + inv.id} className="ilm-inv" style={{ textDecoration: 'none', color: 'inherit' }}>
       <div className="ilm-inv-top"><div><b>{name}</b><small>Started {fdate(inv.started_at)} · matures {fdate(inv.matures_at)}</small></div><span className={'ilm-badge ' + (inv.status !== 'active' ? 'grey' : '')}>{inv.status}</span></div>
       <div className="ilm-bar"><i style={{ width: Math.round(g.elapsed * 100) + '%' }} /></div>
-      <small className="ilm-bar-l">{Math.round(g.elapsed * 100)}% of the term passed</small>
       <div className="ilm-grid2">
         <div><small>Invested</small><b>{fmt(inv.amount_minor, inv.currency)}</b></div>
-        <div><small>Returns paid</small><b>{fmt(g.paid, inv.currency)}</b></div>
-        <div><small>Growing this month</small><b>{fmt(g.accrued, inv.currency)}</b></div>
-        <div><small>Value so far</small><b>{fmt(Number(inv.amount_minor) + g.paid + g.accrued, inv.currency)}</b></div>
+        <div><small>Earned so far</small><b>{fmt(g.paid + g.accrued, inv.currency)}</b></div>
       </div>
       {g.next && <div className="ilm-next"><Clock size={16} /> Next payment <b>{fmt(g.next.amount_minor, inv.currency)}</b> on {fdate(g.next.due_date)}</div>}
-      {!!g.mine.length && <button type="button" className="ilm-link" onClick={() => setOpen(!open)}>{open ? 'Hide payment schedule' : 'Show payment schedule'}</button>}
-      {open && <div className="ilm-sched">{g.mine.map((p) => <div key={p.id}><span>Month {p.period_no} · {fdate(p.due_date)}</span><b>{fmt(p.amount_minor, p.currency)}</b><em className={p.status === 'paid' ? 'paid' : due(p) ? 'due' : ''}>{p.status === 'paid' ? 'Paid' : due(p) ? 'Due' : 'Upcoming'}</em></div>)}<small>Monthly returns are targets, not guarantees. They are credited to your wallet after approval.</small></div>}
-    </article>
+      <span className="ilm-cta" style={{ background: '#eef2f6', color: '#09245F' }}>See projection and details</span>
+    </Link>
   )
 }
 
@@ -507,6 +501,104 @@ export function MobileWithdraw({ session }) {
           </div>
         ))}
       </div>
+    </>
+  )
+}
+
+/* ---------- One investment: projection, earnings, payments, close ---------- */
+export function MobileInvestment({ session }) {
+  const { id } = useParams(); const nav = useNavigate()
+  const [inv, setInv] = useState(null), [prod, setProd] = useState(null), [pays, setPays] = useState([]), [req, setReq] = useState(null), [doc, setDoc] = useState(null)
+  const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
+  const load = async () => {
+    const { data: i } = await db.from('investments').select('*').eq('id', id).eq('user_id', session.user.id).maybeSingle()
+    setInv(i)
+    if (!i) return
+    const [{ data: p }, { data: py }, { data: r }, { data: d }] = await Promise.all([
+      db.from('investment_products').select('name,indicative_rate,rate_type,term_days,risk_disclosure').eq('id', i.product_id).maybeSingle(),
+      db.from('investment_payouts').select('id,investment_id,kind,period_no,due_date,amount_minor,currency,status,paid_at').eq('investment_id', id),
+      db.from('investment_closure_requests').select('id,status,requested_at,note').eq('investment_id', id).order('requested_at', { ascending: false }).limit(1),
+      db.from('documents').select('id,reference,status').eq('application_id', i.application_id).maybeSingle()])
+    setProd(p); setPays(py || []); setReq(r?.[0] || null); setDoc(d)
+  }
+  useEffect(() => { load() }, [id])
+  if (inv === null && !prod) return <p className="ilm-empty">Loading…</p>
+  if (!inv) return <p className="ilm-empty">Investment not found.</p>
+
+  const g = growthOf(inv, pays), cur = inv.currency, P = Number(inv.amount_minor)
+  const projected = g.total, earned = g.paid + g.accrued
+  const pct = projected ? Math.min(100, Math.round((earned / projected) * 100)) : 0
+  const maxBar = Math.max(1, ...g.mine.map((p) => Number(p.amount_minor)))
+  const active = inv.status === 'active', pending = req?.status === 'requested'
+  const label = { active: 'Active', matured: 'Matured', closed: 'Closed early', cancelled: 'Cancelled' }
+
+  async function close() {
+    setBusy(true); setMsg('')
+    const { error } = await db.rpc('investluck_request_closure', { p_investment: inv.id })
+    setBusy(false); setConfirm(false)
+    if (error) setMsg(error.message); else { setMsg('Closure requested. We will review it and tell you the result.'); load() }
+  }
+  async function cancelReq() { const { error } = await db.rpc('investluck_cancel_closure', { p_id: req.id }); if (error) setMsg(error.message); else { setMsg('Request cancelled.'); load() } }
+
+  return (
+    <>
+      <Link to="/investluck/invest" className="ilm-back">← My investments</Link>
+      <section className="ilm-phead">
+        <span className="ilm-badge">{label[inv.status] || inv.status}</span>
+        <h1>{prod?.name || 'Investment'}</h1>
+        <p>Invested {fmt(P, cur)} on {fdate(inv.started_at)}. Matures {fdate(inv.matures_at)}.</p>
+        <div className="ilm-bar light"><i style={{ width: Math.round(g.elapsed * 100) + '%' }} /></div>
+        <small style={{ color: '#9fb3dc' }}>{Math.round(g.elapsed * 100)}% of the term has passed</small>
+      </section>
+
+      <h2 className="ilm-sec">Projection</h2>
+      <div className="ilm-grid2 big">
+        <div><small>Expected monthly payment</small><b>{g.mine[0] ? fmt(g.mine[0].amount_minor, cur) : '-'}</b></div>
+        <div><small>Expected total return</small><b>{fmt(projected, cur)}</b></div>
+        <div><small>Capital returned at maturity</small><b>{fmt(P, cur)}</b></div>
+        <div><small>Expected value at maturity</small><b>{fmt(P + projected, cur)}</b></div>
+      </div>
+      {!!g.mine.length && (
+        <div className="ilm-chart" aria-label="Monthly returns">
+          {g.mine.map((p) => <i key={p.id} title={'Month ' + p.period_no} className={p.status === 'paid' ? 'paid' : ''} style={{ height: 8 + (Number(p.amount_minor) / maxBar) * 42 }} />)}
+        </div>
+      )}
+      <small className="ilm-note">{prod?.rate_type === 'fixed' ? 'Fixed rate per the product terms.' : 'Returns are a target, not a guarantee, and capital is at risk.'} Dark bars are already paid.</small>
+
+      <h2 className="ilm-sec">Earned so far</h2>
+      <div className="ilm-grid2 big">
+        <div><small>Paid to your wallet</small><b>{fmt(g.paid, cur)}</b></div>
+        <div><small>Growing this month</small><b>{fmt(g.accrued, cur)}</b></div>
+        <div className="wide"><small>Earned to date ({pct}% of expected total)</small><b>{fmt(earned, cur)}</b><div className="ilm-bar"><i style={{ width: pct + '%' }} /></div></div>
+      </div>
+      {g.next && <div className="ilm-next"><Clock size={16} /> Next payment <b>{fmt(g.next.amount_minor, cur)}</b> on {fdate(g.next.due_date)}</div>}
+
+      <h2 className="ilm-sec">Payments</h2>
+      <div className="ilm-list">
+        {g.mine.map((p) => {
+          const due = p.status === 'scheduled' && new Date(p.due_date) <= new Date()
+          return <div key={p.id} className="ilm-pay"><div><b>Month {p.period_no}</b><small>{p.status === 'paid' ? 'Paid ' + fdate(p.paid_at) : 'Due ' + fdate(p.due_date)}</small></div><b>{fmt(p.amount_minor, p.currency)}</b><em className={p.status === 'paid' ? 'paid' : due ? 'due' : p.status === 'cancelled' ? 'x' : ''}>{p.status === 'paid' ? 'Paid' : due ? 'Awaiting approval' : p.status === 'cancelled' ? 'Cancelled' : 'Upcoming'}</em></div>
+        })}
+        {!g.mine.length && <p className="ilm-empty" style={{ margin: 14 }}>This product pays at maturity.</p>}
+      </div>
+
+      {doc && <Link to="/investluck/documents" className="ilm-acc" style={{ textDecoration: 'none', marginTop: 12 }}><FileText size={19} /><span>My agreement ({doc.reference})</span><ChevronRight size={18} /></Link>}
+
+      {msg && <p className="ilm-msg ok" style={{ marginTop: 12 }}>{msg}</p>}
+      {active && !pending && <button className="ilm-btn danger" style={{ marginTop: 16 }} onClick={() => setConfirm(true)}>Close this investment</button>}
+      {pending && <div className="ilm-box"><b>Closure requested</b><p style={{ margin: 0, color: 'var(--mute)', fontSize: 14 }}>Waiting for review. Your investment keeps running until it is approved.</p><button className="ilm-link" onClick={cancelReq}>Cancel the request</button></div>}
+      {req?.status === 'rejected' && <p className="ilm-msg bad" style={{ marginTop: 12 }}>Your last closure request was declined{req.note ? ': ' + req.note : '.'}</p>}
+
+      {confirm && (
+        <div className="ilm-sheet-bg" onClick={() => setConfirm(false)}>
+          <div className="ilm-sheet" onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ font: '800 20px Manrope', margin: '6px 0 10px' }}>Close this investment early?</h2>
+            <p style={{ color: '#33425a', lineHeight: 1.5, fontSize: 14.5 }}>Closing early stops all future monthly payments. After review, your capital of {fmt(P, cur)} is returned to your wallet, less any early-exit fee set in the product terms. The part of this month's return that is still growing is not paid.</p>
+            <button className="ilm-btn danger" disabled={busy} onClick={close}>{busy ? 'Please wait…' : 'Yes, request closure'}</button>
+            <button className="ilm-link" style={{ width: '100%', marginTop: 8 }} onClick={() => setConfirm(false)}>Keep investing</button>
+          </div>
+        </div>
+      )}
     </>
   )
 }
