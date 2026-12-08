@@ -77,14 +77,17 @@ async function render(kind: 'agreement' | 'receipt', doc: any, d: any, ctx: Ctx)
     const det: [string, string][] = [['Product', p.name], ['Amount', money(doc.amount_minor, doc.currency)], ['Term', p.term_days ? `${Math.round(p.term_days / 30.4)} months (${p.term_days} days)` : 'As stated in the product terms'], ['Target rate', p.indicative_rate != null ? `${Number(p.indicative_rate)}% per annum (${p.rate_type === 'fixed' ? 'fixed' : 'target, not guaranteed'})` : 'Not specified'], ['Terms version', p.terms_version]]
     for (const [k, v] of det) { need(18); text(k, M, y, 8.5, reg, GREY); text(v, M + 120, y, 10, bold); y -= 15 }
     heading('Agreement')
-    const clauses = [
-      `1. Parties. This agreement is between ${s.company_name} ("the Company"), operating the InvestLuck platform, and the investor named above ("the Investor").`,
-      `2. Investment. The Investor applies to invest ${money(doc.amount_minor, doc.currency)} in "${p.name}". The term runs for ${p.term_days ? p.term_days + ' days' : 'the period stated in the product terms'} from the date the Investor's funds are confirmed as received by the Company.`,
-      `3. Target return. ${p.indicative_rate != null ? `The indicative rate of ${Number(p.indicative_rate)}% per annum is a ${p.rate_type === 'fixed' ? 'contracted' : 'target'} rate. ` : ''}Unless the product terms state otherwise, returns are not guaranteed, may be lower than the target, and the Investor's capital is at risk.`,
-      '4. Payments and withdrawals. Payouts and withdrawals follow the product terms and the Company\'s withdrawal review process, and are paid to a bank account in the Investor\'s own name.',
-      '5. Identity and compliance. The Investor confirms the information supplied is true and complete and consents to identity verification and record keeping required by law.',
-      '6. Electronic acceptance. The Investor accepts this agreement electronically by typing their full legal name. The name, date, time and network address of acceptance are recorded and form part of this agreement.',
-      `7. Terms and law. Governing law, dispute resolution and further conditions are set out in the product terms (version ${p.terms_version}), which form part of this agreement.`]
+    const parties = `1. Parties. This agreement is between ${s.company_name} ("the Company"), operating the InvestLuck platform, and the investor named above ("the Investor").`
+    const invest = `2. Investment. The Investor invests ${money(doc.amount_minor, doc.currency)} in "${p.name}". The term runs for ${p.term_days ? p.term_days + ' days' : 'the period stated in the product terms'} from the date the investment starts.`
+    const custom = String(p.agreement_terms || '').split(/\n+/).map((x: string) => x.trim()).filter(Boolean)
+    const tail = [
+      'Identity and compliance. The Investor confirms the information supplied is true and complete and consents to identity verification and record keeping required by law.',
+      'Electronic acceptance. The Investor accepts this agreement electronically by typing their full legal name. The name, date, time and network address of acceptance are recorded and form part of this agreement.']
+    const middle = custom.length ? custom : [
+      `Target return. ${p.indicative_rate != null ? `The indicative rate of ${Number(p.indicative_rate)}% per annum is a ${p.rate_type === 'fixed' ? 'contracted' : 'target'} rate. ` : ''}Unless the product terms state otherwise, returns are not guaranteed, may be lower than the target, and the Investor's capital is at risk.`,
+      "Payments and withdrawals. Payouts and withdrawals follow the product terms and the Company's withdrawal review process, and are paid to a bank account in the Investor's own name.",
+      `Terms and law. Governing law, dispute resolution and further conditions are set out in the product terms (version ${p.terms_version}), which form part of this agreement.`]
+    const clauses = [parties, invest, ...[...middle, ...tail].map((t: string, i: number) => `${i + 3}. ${t}`)]
     for (const c of clauses) para(c, 9, reg, 0, 3)
     heading('Risk disclosure')
     const rd = wrap(p.risk_disclosure || '', reg, 9, CW - 16); need(rd.length * 12 + 16)

@@ -30,7 +30,7 @@ export default function InvestLuckAdminWorkspace() {
   const [session,setSession]=useState(null),[membership,setMembership]=useState(null),[adminProfile,setAdminProfile]=useState(null),[section,setSection]=useState('overview')
   const [data,setData]=useState([]),[stats,setStats]=useState({}),[query,setQuery]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false)
   const [docUrl,setDocUrl]=useState(''),[docLoading,setDocLoading]=useState(false)
-  const [product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
+  const [agr,setAgr]=useState({id:'',terms:'',risk:''}),[product,setProduct]=useState({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
   const [team,setTeam]=useState({userId:'',role:'support'})
   const [psKey,setPsKey]=useState(''),[paySt,setPaySt]=useState(null),[payForm,setPayForm]=useState({environment:'sandbox',productId:'',apiKey:'',webhookSecret:''}),[rec,setRec]=useState({account:'',amount:'',reference:''})
   const nav=useNavigate()
@@ -41,7 +41,7 @@ export default function InvestLuckAdminWorkspace() {
     const configs={
       customers:['profiles','id,full_name,phone,country_code,preferred_currency,created_at','created_at'],
       kyc:['kyc_submissions','id,user_id,status,legal_name,country_code,document_type,document_storage_path,selfie_storage_path,rejection_reason,created_at','created_at'],
-      products:['investment_products','id,code,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,risk_disclosure,terms_version,is_published,accepts_applications','created_at'],
+      products:['investment_products','id,code,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,risk_disclosure,agreement_terms,terms_version,is_published,accepts_applications','created_at'],
       applications:['investment_applications','id,user_id,product_id,requested_amount_minor,currency,status,decision_note,submitted_at','created_at'],
       accounts:['investor_accounts','id,user_id,account_reference,currency,status,created_at','created_at'],
       funding:['funding_transactions','id,user_id,investor_account_id,amount_minor,currency,provider,status,created_at','created_at'],
@@ -107,9 +107,14 @@ export default function InvestLuckAdminWorkspace() {
   }
   async function saveProduct(e){
     e.preventDefault()
-    const payload={code:product.code.trim().toUpperCase(),name:product.name.trim(),description:product.description.trim()||null,currency:product.currency.toUpperCase(),minimum_amount_minor:Math.round(Number(product.minimum)*100),maximum_amount_minor:product.maximum?Math.round(Number(product.maximum)*100):null,term_days:product.term?Number(product.term):null,indicative_rate:product.rate?Number(product.rate):null,rate_type:product.rateType,risk_disclosure:product.risk.trim(),terms_version:product.terms.trim(),is_published:false,accepts_applications:false}
+    const payload={code:product.code.trim().toUpperCase(),name:product.name.trim(),description:product.description.trim()||null,currency:product.currency.toUpperCase(),minimum_amount_minor:Math.round(Number(product.minimum)*100),maximum_amount_minor:product.maximum?Math.round(Number(product.maximum)*100):null,term_days:product.term?Number(product.term):null,indicative_rate:product.rate?Number(product.rate):null,rate_type:product.rateType,risk_disclosure:product.risk.trim(),agreement_terms:product.agreement?.trim()||null,terms_version:product.terms.trim(),is_published:false,accepts_applications:false}
     await perform('Investment product created as an unpublished draft.',()=>db.from('investment_products').insert(payload))
-    setProduct({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1'})
+    setProduct({code:'',name:'',description:'',currency:'NGN',minimum:'',maximum:'',term:'',rate:'',rateType:'fixed',risk:'',terms:'v1',agreement:''})
+  }
+  async function saveAgreement(e){
+    e.preventDefault()
+    if(!agr.id){setError('Choose a product first.');return}
+    await perform('Agreement terms and risk text saved. New agreements use this wording; agreements already issued are not changed.',()=>db.from('investment_products').update({agreement_terms:agr.terms.trim()||null,risk_disclosure:agr.risk.trim()}).eq('id',agr.id))
   }
   async function toggleProduct(row,field,value){
     if(field==='is_published'&&value&&(!row.risk_disclosure?.trim()||!row.terms_version?.trim())){setError('Add a risk disclosure and terms version before publishing this product.');return}
@@ -166,6 +171,11 @@ export default function InvestLuckAdminWorkspace() {
   {section==='overview'?<><div className="il-stats">{[['Customers',stats.profiles],['KYC submissions',stats.kyc_submissions],['Products',stats.investment_products],['Applications',stats.investment_applications],['Investor accounts',stats.investor_accounts],['Funding records',stats.funding_transactions],['Withdrawal requests',stats.withdrawal_requests]].map(([l,v])=><article key={l}><small>{l.toUpperCase()}</small><strong>{v??'—'}</strong><span>Live database records</span></article>)}</div><div className="il-heading"><h2>Operations overview</h2><ActionButton onClick={()=>loadSection('overview')}><RefreshCw size={15}/> Refresh</ActionButton></div><div className="il-empty"><ShieldCheck/><h3>Audited operational controls enabled</h3><p>Manage customer verification, products, applications, administrator access and withdrawal decisions. Funding confirmations, ledger postings and actual payouts remain protected from manual dashboard edits.</p></div></>:
   <>
   <div className="il-heading"><h2>{current[1]} · latest 100</h2><label style={{display:'flex',gap:8,alignItems:'center'}}><Search size={16}/><input placeholder="Search records" value={query} onChange={e=>setQuery(e.target.value)}/></label><ActionButton onClick={()=>loadSection()}><RefreshCw size={15}/> Refresh</ActionButton></div>
+  {section==='products'&&canInvest&&<form className="il-admin-form" onSubmit={saveAgreement}><h3>Agreement terms for an existing product</h3>
+    <select value={agr.id} onChange={e=>{const r=filtered.find(x=>x.id===e.target.value);setAgr({id:e.target.value,terms:r?.agreement_terms||'',risk:r?.risk_disclosure||''})}}><option value="">Choose a product…</option>{filtered.map(r=><option key={r.id} value={r.id}>{r.name} ({r.code})</option>)}</select>
+    <textarea rows={8} placeholder="Agreement terms, one clause per line. Each investor's PDF agreement for this product uses this wording." value={agr.terms} onChange={e=>setAgr({...agr,terms:e.target.value})}/>
+    <textarea rows={3} placeholder="Risk disclosure" value={agr.risk} onChange={e=>setAgr({...agr,risk:e.target.value})}/>
+    <button className="il-primary-button" disabled={busy||!agr.id}>Save agreement terms</button><small>Have a lawyer review the wording. Changes apply to new agreements only.</small></form>}
   {section==='products'&&canInvest&&<form className="il-admin-form" onSubmit={saveProduct}><h3><Plus size={17}/> Create investment product</h3><div className="il-form-grid">
     <input required placeholder="Product code (e.g. FIXED90)" value={product.code} onChange={e=>setProduct({...product,code:e.target.value})}/>
     <input required placeholder="Product name" value={product.name} onChange={e=>setProduct({...product,name:e.target.value})}/>
@@ -178,6 +188,7 @@ export default function InvestLuckAdminWorkspace() {
     <select value={product.rateType} onChange={e=>setProduct({...product,rateType:e.target.value})}><option value="fixed">Fixed rate</option><option value="variable">Variable rate</option><option value="target">Target rate</option><option value="none">No stated rate</option></select>
     <input required placeholder="Terms version (e.g. v1.0)" value={product.terms} onChange={e=>setProduct({...product,terms:e.target.value})}/>
     <textarea required placeholder="Risk disclosure shown to customers" value={product.risk} onChange={e=>setProduct({...product,risk:e.target.value})}/>
+    <textarea rows={6} placeholder="Agreement terms for this product. One clause per line (returns, maturity, withdrawals, governing law). Leave blank to use the standard wording." value={product.agreement||''} onChange={e=>setProduct({...product,agreement:e.target.value})}/>
     </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
   {section==='documents'&&<AdminDocumentSettings rows={filtered} reload={()=>loadSection('documents')} onNotice={setNotice} onError={setError}/>}
   {section==='payments'&&<form className="il-admin-form" onSubmit={savePaystack}><h3><KeyRound size={17}/> Paystack (recommended)</h3>

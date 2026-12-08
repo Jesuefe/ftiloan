@@ -33,7 +33,7 @@ button.ilm-btn{display:grid;place-items:center;line-height:1}
 .ilm-top img{height:28px;width:auto;display:block}
 .ilm-avatar{width:40px;height:40px;border-radius:50%;border:0;background:var(--navy);color:#fff;font:800 14px Manrope;display:grid;place-items:center}
 .ilm-avatar.big{width:48px;height:48px;font-size:16px}
-.ilm-shell .ilm-content{margin:0;max-width:640px;margin-inline:auto;padding:6px 16px calc(env(safe-area-inset-bottom) + 110px)}
+main.ilm-content.il-content{margin:0 auto!important;max-width:640px;padding:6px 16px calc(env(safe-area-inset-bottom) + 120px)!important}
 .ilm-tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);box-shadow:0 -6px 24px rgba(9,36,95,.06)}
 .ilm-tabs a,.ilm-tabs button{display:grid;justify-items:center;gap:3px;padding:8px 2px;border:0;background:none;color:#8a97a8;text-decoration:none;font:600 11px 'DM Sans'}
 .ilm-tabs a.active,.ilm-tabs button.active{color:var(--navy)}
@@ -110,3 +110,34 @@ button.ilm-btn{display:grid;place-items:center;line-height:1}
 .ilm-return{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;padding:30px;text-align:center;background:#fff}
 .ilm-return img{width:72px;height:72px}.ilm-return h1{font:800 24px Manrope;margin:0}.ilm-return p{margin:0;color:var(--mute)}
 .ilm-return .ilm-btn{max-width:320px}.ilm-return small{color:var(--mute);max-width:300px}
+
+/* ---------- invest / wallet / withdraw ---------- */
+.ilm-page{font:800 26px Manrope;margin:8px 2px 14px}
+.ilm-strip{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 2px 10px rgba(9,36,95,.05);margin-bottom:14px}
+.ilm-strip small{display:block;color:var(--mute);font-size:11.5px}.ilm-strip b{font:800 15px Manrope;color:var(--navy)}
+.ilm-strip a{display:flex;gap:4px;align-items:center;background:var(--green);color:#04281d;text-decoration:none;font:800 13px 'DM Sans';padding:10px 14px;border-radius:12px}
+.ilm-seg.slim{margin:0 0 14px}
+a.ilm-product{display:block;text-decoration:none;color:inherit}
+.ilm-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.ilm-facts small,.ilm-grid small{display:block;color:var(--mute);font-size:11.5px}.ilm-facts b,.ilm-grid b{font:800 14.5px Manrope;color:var(--navy)}
+.ilm-cta{display:block;text-align:center;background:var(--navy);color:#fff;padding:13px;border-radius:14px;font:700 14px 'DM Sans'}
+.ilm-back{display:inline-block;color:var(--navy);font:700 14px 'DM Sans';text-decoration:none;margin:6px 2px 10px}
+.ilm-phead{background:linear-gradient(135deg,#09245F,#0f3b8f);color:#fff;border-radius:22px;padding:20px;margin-bottom:12px}
+.ilm-phead h1{font:800 24px Manrope;margin:12px 0 6px}.ilm-phead p{margin:0;color:#c5d3ee;font-size:14px;line-height:1.45}
+.ilm-phead .ilm-badge{background:rgba(255,255,255,.16);color:#fff}
+.ilm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.ilm-grid>div{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(9,36,95,.05)}.ilm-grid .wide{grid-column:1/-1}
+.ilm-acc{width:100%;display:flex;align-items:center;gap:12px;background:#fff;border:0;border-radius:16px;padding:16px;font:700 15px 'DM Sans';color:var(--ink);box-shadow:0 2px 10px rgba(9,36,95,.05)}.ilm-acc span{flex:1;text-align:left}
+.ilm-agr{background:#fff;border-radius:16px;padding:16px;margin-top:8px;font-size:13.5px;line-height:1.55;color:#33425a}
+.ilm-agr ol{padding-left:20px;margin:0 0 12px;display:grid;gap:8px}
+.ilm-risk{background:#fff7e8;border-left:4px solid #f5a524;border-radius:12px;padding:12px 14px;margin-bottom:10px}.ilm-risk p{margin:4px 0 0}
+.ilm-box{display:grid;gap:14px;background:#fff;border-radius:22px;padding:18px;margin-top:14px;box-shadow:0 2px 10px rgba(9,36,95,.05)}
+.ilm-box h2{font:800 18px Manrope;margin:0}
+.ilm-box .ilm-strip{box-shadow:none;background:#f3f6f9;margin:0}
+.ilm-check{display:flex!important;gap:12px;align-items:flex-start;font-weight:500!important;font-size:13.5px!important;line-height:1.45}
+.ilm .ilm-check input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:#00a874}
+.ilm-done{display:grid;justify-items:center;text-align:center;gap:12px;padding:40px 10px}
+.ilm-done i{width:76px;height:76px;border-radius:50%;background:var(--green);color:#04281d;display:grid;place-items:center;box-shadow:0 10px 26px rgba(0,199,138,.4)}
+.ilm-done h1{font:800 26px Manrope;margin:6px 0 0}.ilm-done p{margin:0;color:var(--mute);line-height:1.5}.ilm-done .ilm-btn{margin-top:10px}
+.ilm-hero.small strong{font-size:30px}
+.ilm-tx button.ilm-link{padding:2px 0;font-size:12px;color:#b42318}

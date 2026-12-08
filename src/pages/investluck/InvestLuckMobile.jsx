@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useNavigate, Link } from 'react-router-dom'
-import { Bell, ChevronRight, Eye, EyeOff, FileText, Fingerprint, Home, LogOut, Plus, ShieldCheck, TrendingUp, User, Wallet, X, CreditCard, ScrollText, ArrowDownLeft } from 'lucide-react'
+import { NavLink, useNavigate, useParams, Link } from 'react-router-dom'
+import { syncDocuments } from './InvestLuckDocuments'
+import { Bell, Check, ChevronRight, Clock, Landmark,  Eye, EyeOff, FileText, Fingerprint, Home, LogOut, Plus, ShieldCheck, TrendingUp, User, Wallet, X, CreditCard, ScrollText, ArrowDownLeft } from 'lucide-react'
 import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuckMobile.css'
 
@@ -95,7 +96,7 @@ export function MobileShell({ session, children }) {
       <main className="ilm-content il-content">{children}</main>
       <nav className="ilm-tabs" aria-label="Main">
         <NavLink end to="/investluck"><Home size={22} /><span>Home</span></NavLink>
-        <NavLink to="/investluck/portfolio"><TrendingUp size={22} /><span>Invest</span></NavLink>
+        <NavLink to="/investluck/invest"><TrendingUp size={22} /><span>Invest</span></NavLink>
         <NavLink to="/investluck/funding" className="ilm-fab"><i><Plus size={26} /></i><span>Add money</span></NavLink>
         <NavLink to="/investluck/documents"><FileText size={22} /><span>Documents</span></NavLink>
         <button type="button" onClick={() => setSheet(true)} className={sheet ? 'active' : ''}><User size={22} /><span>More</span></button>
@@ -120,7 +121,7 @@ export function MobileShell({ session, children }) {
 /* ---------- Home ---------- */
 export function MobileHome({ session }) {
   const [profile, setProfile] = useState(null), [kyc, setKyc] = useState('not_started'), [products, setProducts] = useState([])
-  const [accounts, setAccounts] = useState([]), [balances, setBalances] = useState({}), [funding, setFunding] = useState([]), [loaded, setLoaded] = useState(false)
+  const [accounts, setAccounts] = useState([]), [sum, setSum] = useState(null), [funding, setFunding] = useState([]), [loaded, setLoaded] = useState(false)
   useEffect(() => {
     (async () => {
       const [p, k, pr, a, f] = await Promise.all([
@@ -131,27 +132,24 @@ export function MobileHome({ session }) {
         db.from('funding_transactions').select('id,amount_minor,currency,status,created_at').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(5),
       ])
       setProfile(p.data); setKyc(k.data?.[0]?.status || 'not_started'); setProducts(pr.data || []); setAccounts(a.data || []); setFunding(f.data || []); setLoaded(true)
-      const b = {}
-      await Promise.all((a.data || []).map(async (x) => { const { data } = await db.rpc('investluck_account_balance', { p_account: x.id }); b[x.id] = data }))
-      setBalances(b)
+      if (a.data?.[0]) { const { data } = await db.rpc('investluck_wallet_summary', { p_account: a.data[0].id }); setSum(data) }
     })()
   }, [session.user.id])
 
   const first = profile?.full_name ? profile.full_name.split(' ')[0] : ''
   const acct = accounts[0]
-  const bal = acct ? balances[acct.id] : null
   const kycText = kyc === 'verified' ? ['Identity verified', 'You are all set to invest.', 'ok'] : kyc === 'pending' ? ['Verification in review', 'We will let you know once it is checked.', 'wait'] : ['Verify your identity', 'Required before you can invest.', 'todo']
 
   return (
     <>
       <p className="ilm-hello">Hello{first ? ', ' + first : ''} 👋</p>
       <section className="ilm-hero">
-        <small>Account balance</small>
-        <strong>{!loaded ? '…' : acct ? (bal === null || bal === undefined ? '…' : fmt(bal, acct.currency)) : fmt(0, 'NGN')}</strong>
-        <span>{acct ? acct.account_reference : 'No account yet'}</span>
+        <small>Wallet balance</small>
+        <strong>{!loaded ? '…' : acct ? (sum ? fmt(sum.wallet_minor, acct.currency) : '…') : fmt(0, 'NGN')}</strong>
+        <span>{acct ? 'Invested: ' + (sum ? fmt(sum.invested_minor, acct.currency) : '…') + '  ·  ' + acct.account_reference : 'No account yet'}</span>
         <div className="ilm-hero-actions">
           <Link to="/investluck/funding"><Plus size={18} /> Add money</Link>
-          <Link to="/investluck/documents"><FileText size={18} /> Documents</Link>
+          <Link to="/investluck/invest"><TrendingUp size={18} /> Invest</Link>
         </div>
       </section>
 
@@ -165,12 +163,12 @@ export function MobileHome({ session }) {
       {loaded && !products.length && <p className="ilm-empty">No opportunities are open right now.</p>}
       <div className="ilm-cards">
         {products.map((p) => (
-          <article key={p.id} className="ilm-product">
+          <Link key={p.id} to={'/investluck/invest/' + p.id} className="ilm-product">
             <div className="ilm-product-top"><span className="ilm-badge">{p.term_days} days</span><TrendingUp size={18} /></div>
             <b>{p.name}</b>
             <p>{p.description}</p>
             <div className="ilm-product-foot"><small>From</small><strong>{fmt(p.minimum_amount_minor, p.currency)}</strong></div>
-          </article>
+          </Link>
         ))}
       </div>
 
@@ -203,5 +201,247 @@ export function ReturnPage() {
       <a className="ilm-btn" href={deep}>Open InvestLuck</a>
       <small>If the app does not open, open it yourself. Your balance updates once the payment is confirmed.</small>
     </div>
+  )
+}
+
+/* ---------- shared bits ---------- */
+function useWallet(session) {
+  const [acct, setAcct] = useState(null), [sum, setSum] = useState(null), [kyc, setKyc] = useState('not_started'), [ready, setReady] = useState(false)
+  const reload = async () => {
+    const [{ data: a }, { data: k }] = await Promise.all([
+      db.from('investor_accounts').select('id,currency,account_reference').eq('user_id', session.user.id).order('created_at').limit(1),
+      db.from('kyc_submissions').select('status').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1)])
+    setAcct(a?.[0] || null); setKyc(k?.[0]?.status || 'not_started')
+    if (a?.[0]) { const { data } = await db.rpc('investluck_wallet_summary', { p_account: a[0].id }); setSum(data) }
+    setReady(true)
+  }
+  useEffect(() => { reload() }, [session.user.id])
+  return { acct, sum, kyc, ready, reload }
+}
+const rateText = (p) => p.indicative_rate != null ? `${Number(p.indicative_rate)}% a year${p.rate_type === 'fixed' ? '' : ' (target)'}` : 'Not stated'
+const fdate = (d) => d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'
+const termText = (days) => !days ? 'As stated' : days >= 60 ? `${Math.round(days / 30.4)} months` : `${days} days`
+
+function WalletStrip({ w }) {
+  if (!w.acct) return null
+  return (
+    <div className="ilm-strip">
+      <div><small>Wallet</small><b>{w.sum ? fmt(w.sum.available_minor, w.acct.currency) : '…'}</b></div>
+      <div><small>Invested</small><b>{w.sum ? fmt(w.sum.invested_minor, w.acct.currency) : '…'}</b></div>
+      <Link to="/investluck/funding"><Plus size={16} /> Add</Link>
+    </div>
+  )
+}
+
+/* ---------- Invest tab: products + my investments ---------- */
+export function MobileInvest({ session }) {
+  const w = useWallet(session)
+  const [tab, setTab] = useState('products'), [products, setProducts] = useState([]), [mine, setMine] = useState([]), [done, setDone] = useState(false)
+  useEffect(() => {
+    (async () => {
+      const [p, m] = await Promise.all([
+        db.from('investment_products').select('id,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,accepts_applications').eq('is_published', true),
+        db.from('investments').select('id,amount_minor,currency,status,started_at,matures_at,product_id').eq('user_id', session.user.id).order('started_at', { ascending: false })])
+      setProducts(p.data || []); setMine(m.data || []); setDone(true)
+    })()
+  }, [session.user.id])
+  const name = (id) => products.find((x) => x.id === id)?.name || 'Investment'
+  return (
+    <>
+      <h1 className="ilm-page">Invest</h1>
+      <WalletStrip w={w} />
+      <div className="ilm-seg slim">
+        <button className={tab === 'products' ? 'on' : ''} onClick={() => setTab('products')}>Products</button>
+        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>My investments{mine.length ? ` (${mine.length})` : ''}</button>
+      </div>
+      {tab === 'products' && (
+        <div className="ilm-cards">
+          {done && !products.length && <p className="ilm-empty">No products are open right now. Please check back soon.</p>}
+          {products.map((p) => (
+            <Link key={p.id} to={'/investluck/invest/' + p.id} className="ilm-product">
+              <div className="ilm-product-top"><span className="ilm-badge">{termText(p.term_days)}</span><ChevronRight size={18} /></div>
+              <b>{p.name}</b>
+              <p>{p.description}</p>
+              <div className="ilm-facts"><div><small>Target return</small><b>{rateText(p)}</b></div><div><small>Minimum</small><b>{fmt(p.minimum_amount_minor, p.currency)}</b></div></div>
+              <span className="ilm-cta">Read details and invest</span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {tab === 'mine' && (
+        <div className="ilm-list">
+          {done && !mine.length && <p className="ilm-empty" style={{ margin: 14 }}>You have no investments yet. Pick a product to start.</p>}
+          {mine.map((i) => (
+            <div key={i.id} className="ilm-tx">
+              <i><TrendingUp size={18} /></i>
+              <div><b>{name(i.product_id)}</b><small>Started {fdate(i.started_at)} · matures {fdate(i.matures_at)}</small></div>
+              <div className="ilm-tx-r"><b>{fmt(i.amount_minor, i.currency)}</b><small className={'st ' + (i.status === 'active' ? 'confirmed' : '')}>{i.status}</small></div>
+            </div>
+          ))}
+          {!!mine.length && <Link to="/investluck/documents" className="ilm-row" style={{ textDecoration: 'none' }}><FileText size={19} /><span>View my agreements</span><ChevronRight size={18} /></Link>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ---------- Product page: details, agreement preview, invest ---------- */
+export function MobileProduct({ session }) {
+  const { id } = useParams(); const nav = useNavigate()
+  const w = useWallet(session)
+  const [p, setP] = useState(null), [missing, setMissing] = useState(false)
+  const [amount, setAmount] = useState(''), [name, setName] = useState(''), [risk, setRisk] = useState(false), [agree, setAgree] = useState(false)
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [result, setResult] = useState(null)
+  useEffect(() => {
+    db.from('investment_products').select('*').eq('id', id).eq('is_published', true).maybeSingle().then(({ data }) => {
+      if (!data) { setMissing(true); return }
+      setP(data); setAmount(String(Number(data.minimum_amount_minor) / 100))
+    })
+  }, [id])
+  if (missing) return <p className="ilm-empty">This product is not available.</p>
+  if (!p) return <p className="ilm-empty">Loading…</p>
+
+  const minor = Math.round(Number(amount) * 100)
+  const avail = w.sum ? Number(w.sum.available_minor) : 0
+  const inRange = Number.isInteger(minor) && minor >= Number(p.minimum_amount_minor) && (p.maximum_amount_minor == null || minor <= Number(p.maximum_amount_minor))
+  const enough = minor <= avail
+  const matures = p.term_days ? new Date(Date.now() + p.term_days * 86400000) : null
+  const clauses = String(p.agreement_terms || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
+  const std = [
+    p.indicative_rate != null ? `Target return. ${Number(p.indicative_rate)}% a year is a ${p.rate_type === 'fixed' ? 'contracted' : 'target'} rate. Unless the product terms say otherwise, returns are not guaranteed and your capital is at risk.` : 'Returns are not guaranteed and your capital is at risk.',
+    "Payments and withdrawals follow the product terms and the Company's withdrawal review process, and are paid to a bank account in your own name.",
+    `Further conditions are in the product terms (version ${p.terms_version}), which form part of this agreement.`]
+  const shown = clauses.length ? clauses : std
+  const ready = w.kyc === 'verified' && w.acct && inRange && enough && risk && agree && name.trim().length > 3
+
+  async function invest() {
+    setBusy(true); setMsg('')
+    const { data, error } = await db.rpc('investluck_invest', { p_account: w.acct.id, p_product: p.id, p_amount_minor: minor, p_accept_risk: risk })
+    if (error) { setBusy(false); setMsg(error.message); return }
+    let signed = false, note = ''
+    try {
+      await syncDocuments()
+      const { data: doc } = await db.from('documents').select('id').eq('application_id', data.application_id).maybeSingle()
+      if (doc) {
+        const { error: ae } = await db.rpc('investluck_accept_agreement', { p_document_id: doc.id, p_typed_name: name.trim() })
+        if (ae) note = ae.message; else { signed = true; await syncDocuments() }
+      }
+    } catch (e) { note = e.message }
+    setBusy(false); setResult({ signed, note }); w.reload()
+  }
+
+  if (result) {
+    return (
+      <div className="ilm-done">
+        <i><Check size={34} /></i>
+        <h1>You are invested</h1>
+        <p>{fmt(minor, p.currency)} is now invested in <b>{p.name}</b>.{matures ? ` It matures on ${fdate(matures)}.` : ''}</p>
+        {result.signed ? <p>Your agreement is signed and saved in Documents.</p> : <p className="ilm-msg bad">Your investment started, but the agreement still needs your signature{result.note ? ` (${result.note})` : ''}. Open Documents to sign it.</p>}
+        <Link className="ilm-btn" to="/investluck/documents">View my agreement</Link>
+        <Link className="ilm-link" to="/investluck/invest">Back to Invest</Link>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <Link to="/investluck/invest" className="ilm-back">← Back</Link>
+      <section className="ilm-phead">
+        <span className="ilm-badge">{termText(p.term_days)}</span>
+        <h1>{p.name}</h1>
+        <p>{p.description}</p>
+      </section>
+      <div className="ilm-grid">
+        <div><small>Target return</small><b>{rateText(p)}</b></div>
+        <div><small>Term</small><b>{termText(p.term_days)}</b></div>
+        <div><small>Minimum</small><b>{fmt(p.minimum_amount_minor, p.currency)}</b></div>
+        <div><small>Maximum</small><b>{p.maximum_amount_minor == null ? 'No limit' : fmt(p.maximum_amount_minor, p.currency)}</b></div>
+        <div className="wide"><small>If you invest today, it matures on</small><b>{matures ? fdate(matures) : 'As stated in the terms'}</b></div>
+      </div>
+
+      <button type="button" className="ilm-acc" onClick={() => setOpen(!open)}><ScrollText size={19} /><span>Read the agreement</span><ChevronRight size={18} style={{ transform: open ? 'rotate(90deg)' : 'none' }} /></button>
+      {open && (
+        <div className="ilm-agr">
+          <ol>
+            <li>Parties. This agreement is between the Company and you, the investor.</li>
+            <li>Investment. You invest the amount you choose in {p.name} for {p.term_days ? p.term_days + ' days' : 'the stated period'}, starting when you confirm.</li>
+            {shown.map((c, i) => <li key={i}>{c}</li>)}
+            <li>Identity and compliance. You confirm your information is true and agree to identity checks and record keeping required by law.</li>
+            <li>Electronic acceptance. You accept by typing your full legal name. The name, time and network address are recorded.</li>
+          </ol>
+          <div className="ilm-risk"><b>Risk warning</b><p>{p.risk_disclosure}</p></div>
+          <small>You will receive the signed PDF agreement, with a QR code to check it is genuine, in Documents.</small>
+        </div>
+      )}
+
+      <section className="ilm-box">
+        <h2>Your investment</h2>
+        <WalletStrip w={w} />
+        {w.ready && w.kyc !== 'verified' && <Link to="/investluck/verification" className="ilm-msg bad" style={{ display: 'block' }}>Verify your identity first. Tap here to start.</Link>}
+        {w.ready && !w.acct && <Link to="/investluck/funding" className="ilm-msg bad" style={{ display: 'block' }}>Open your wallet first. Tap here.</Link>}
+        <label>Amount ({p.currency})<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} /></label>
+        {amount && !inRange && <p className="ilm-msg bad">Amount must be between {fmt(p.minimum_amount_minor, p.currency)} and {p.maximum_amount_minor == null ? 'no limit' : fmt(p.maximum_amount_minor, p.currency)}.</p>}
+        {amount && inRange && !enough && w.acct && <p className="ilm-msg bad">Your wallet has {fmt(avail, p.currency)}. <Link to="/investluck/funding" style={{ fontWeight: 800 }}>Add money</Link></p>}
+        <label className="ilm-check"><input type="checkbox" checked={risk} onChange={(e) => setRisk(e.target.checked)} /><span>I have read the risk warning. I understand returns are not guaranteed and I could lose money.</span></label>
+        <label className="ilm-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I have read and accept the agreement for this product.</span></label>
+        <label>Type your full legal name to sign<input value={name} onChange={(e) => setName(e.target.value)} placeholder="As on your ID" autoComplete="name" /></label>
+        {msg && <p className="ilm-msg bad">{msg}</p>}
+        <button className="ilm-btn" disabled={!ready || busy} onClick={invest}>{busy ? 'Please wait…' : `Invest ${inRange ? fmt(minor, p.currency) : ''} now`}</button>
+      </section>
+    </>
+  )
+}
+
+/* ---------- Withdrawals ---------- */
+export function MobileWithdraw({ session }) {
+  const w = useWallet(session)
+  const [rows, setRows] = useState([]), [amount, setAmount] = useState(''), [bank, setBank] = useState(''), [num, setNum] = useState(''), [holder, setHolder] = useState('')
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [ok, setOk] = useState(false)
+  const load = async () => { const { data } = await db.from('withdrawal_requests').select('id,amount_minor,currency,status,requested_at,rejection_reason').eq('user_id', session.user.id).order('requested_at', { ascending: false }); setRows(data || []) }
+  useEffect(() => { load() }, [session.user.id])
+  const minor = Math.round(Number(amount) * 100)
+  const avail = w.sum ? Number(w.sum.available_minor) : 0
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setMsg(''); setOk(false)
+    const { error } = await db.rpc('investluck_request_withdrawal', { p_account: w.acct.id, p_amount_minor: minor, p_destination: { bank_name: bank.trim(), account_number: num.trim(), account_name: holder.trim() } })
+    setBusy(false)
+    if (error) { setMsg(error.message); return }
+    setOk(true); setMsg('Withdrawal requested. We will review it and pay it to your bank account.'); setAmount(''); load(); w.reload()
+  }
+  async function cancel(id) { const { error } = await db.rpc('investluck_cancel_withdrawal', { p_id: id }); if (error) setMsg(error.message); else { load(); w.reload() } }
+  const label = { requested: 'Requested', under_review: 'In review', approved: 'Approved', processing: 'Processing', paid: 'Paid', rejected: 'Rejected', cancelled: 'Cancelled' }
+  return (
+    <>
+      <h1 className="ilm-page">Withdraw</h1>
+      <section className="ilm-hero small">
+        <small>Available to withdraw</small>
+        <strong>{w.sum ? fmt(w.sum.available_minor, w.acct.currency) : '…'}</strong>
+        <span>Money inside an active investment cannot be withdrawn until it matures.</span>
+      </section>
+      {w.ready && w.kyc !== 'verified' && <Link to="/investluck/verification" className="ilm-msg bad" style={{ display: 'block', marginTop: 12 }}>Verify your identity before withdrawing. Tap here.</Link>}
+      {w.acct && (
+        <form className="ilm-box" onSubmit={submit}>
+          <label>Amount ({w.acct.currency})<input required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} /></label>
+          <label>Bank name<input required value={bank} onChange={(e) => setBank(e.target.value)} placeholder="e.g. GTBank" /></label>
+          <label>Account number<input required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={num} onChange={(e) => setNum(e.target.value.replace(/\D/g, ''))} placeholder="10 digits" /></label>
+          <label>Account name<input required value={holder} onChange={(e) => setHolder(e.target.value)} placeholder="Must match your ID name" /></label>
+          {amount && minor > avail && <p className="ilm-msg bad">That is more than your available balance.</p>}
+          {msg && <p className={'ilm-msg ' + (ok ? 'ok' : 'bad')}>{msg}</p>}
+          <button className="ilm-btn" disabled={busy || w.kyc !== 'verified' || !(minor > 0) || minor > avail}>{busy ? 'Please wait…' : 'Request withdrawal'}</button>
+          <small className="ilm-fine" style={{ margin: 0 }}><Landmark size={14} /> Payouts go only to a bank account in your own name.</small>
+        </form>
+      )}
+      <div className="ilm-h"><h2>Your requests</h2></div>
+      {!rows.length && <p className="ilm-empty">No withdrawal requests yet.</p>}
+      <div className="ilm-list">
+        {rows.map((r) => (
+          <div key={r.id} className="ilm-tx">
+            <i><Clock size={18} /></i>
+            <div><b>{fmt(r.amount_minor, r.currency)}</b><small>{fdate(r.requested_at)}{r.rejection_reason ? ' · ' + r.rejection_reason : ''}</small></div>
+            <div className="ilm-tx-r"><small className={'st ' + (r.status === 'paid' ? 'confirmed' : r.status === 'rejected' ? 'failed' : 'pending')}>{label[r.status] || r.status}</small>{r.status === 'requested' && <button className="ilm-link" onClick={() => cancel(r.id)}>Cancel</button>}</div>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
