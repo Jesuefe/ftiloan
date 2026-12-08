@@ -5,6 +5,11 @@ import App from './App.jsx'
 
 const root = document.getElementById('root')
 
+// InvestLuck Android build: open straight into the InvestLuck portal.
+if (import.meta.env.VITE_APP_TARGET === 'investluck' && !window.location.pathname.startsWith('/investluck')) {
+  window.history.replaceState(null, '', '/investluck')
+}
+
 try {
   createRoot(root).render(
     <StrictMode>
