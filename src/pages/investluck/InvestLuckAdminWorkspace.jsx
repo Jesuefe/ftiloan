@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AdminDocumentSettings } from './InvestLuckDocuments'
 import { Link, useNavigate } from 'react-router-dom'
 import { Activity, BadgeCheck, Banknote, Bell, ClipboardCheck, FileText, LayoutDashboard, LogOut, Package, Plus, Search, ShieldCheck, Users, Wallet, RefreshCw, Check, X, Eye, KeyRound } from 'lucide-react'
 import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuck.css'
 
 const roles = {
-  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments'],
-  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments'],
+  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents'],
+  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents'],
   investment_admin: ['overview','customers','kyc','products','applications','accounts'],
   finance: ['overview','accounts','funding','withdrawals','ledger','statements'],
   compliance: ['overview','customers','kyc','products','applications','audit'],
@@ -18,7 +19,7 @@ const modules = [
   ['products','Investment products',Package],['applications','Applications',ClipboardCheck],
   ['accounts','Investor accounts',Wallet],['funding','Funding records',Banknote],
   ['withdrawals','Withdrawals',Activity],['ledger','Ledger',FileText],['statements','Statements',FileText],
-  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users],['payments','Payment settings',KeyRound]
+  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users],['payments','Payment settings',KeyRound],['documents','Documents',FileText]
 ]
 const money = (n,c='NGN') => { try { return new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100) } catch { return ((Number(n)||0)/100).toFixed(2)+' '+c } }
 const date = v => v ? new Date(v).toLocaleString() : '—'
@@ -49,6 +50,7 @@ export default function InvestLuckAdminWorkspace() {
       statements:['statements','id,user_id,investor_account_id,period_start,period_end,generated_at','generated_at'],
       notifications:['notifications','id,user_id,title,category,read_at,created_at','created_at'],
       audit:['audit_logs','id,actor_user_id,action,entity_type,entity_id,before_data,after_data,created_at','created_at'],
+      documents:['documents','id,kind,reference,user_id,status,version,amount_minor,currency,created_at,storage_path,accepted_at','created_at'],
       team:['admin_memberships','user_id,role,is_active,created_at','created_at']
     }
     if(target==='payments') {
@@ -169,6 +171,7 @@ export default function InvestLuckAdminWorkspace() {
     <input required placeholder="Terms version (e.g. v1.0)" value={product.terms} onChange={e=>setProduct({...product,terms:e.target.value})}/>
     <textarea required placeholder="Risk disclosure shown to customers" value={product.risk} onChange={e=>setProduct({...product,risk:e.target.value})}/>
     </div><button className="il-primary-button" disabled={busy}><Plus size={16}/> Save as draft</button><small>New products are created unpublished. Publishing requires a complete risk disclosure and terms version.</small></form>}
+  {section==='documents'&&<AdminDocumentSettings rows={filtered} reload={()=>loadSection('documents')} onNotice={setNotice} onError={setError}/>}
   {section==='payments'&&<form className="il-admin-form" onSubmit={savePayments}><h3><KeyRound size={17}/> Bachs payment provider</h3>
     <p>Status: API key {paySt?.api_key_set?'saved (ends in '+paySt.api_key_hint+')':'not set'} · Webhook secret {paySt?.webhook_secret_set?'saved':'not set'} · Mode {paySt?.environment||'sandbox'}</p>
     <div className="il-form-grid">
