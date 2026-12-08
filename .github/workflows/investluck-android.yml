@@ -29,7 +29,7 @@ jobs:
 
       - run: npm ci
       - name: Install Capacitor Android tooling (not in package.json)
-        run: npm install --no-save @capacitor/core@8 @capacitor/android@8 @capacitor/cli@8
+        run: npm install --no-save @capacitor/core@8 @capacitor/android@8 @capacitor/cli@8 @capacitor/app@8
 
       - name: Build web app for InvestLuck
         run: npm run build
@@ -66,6 +66,15 @@ jobs:
           done
           # Splash: solid navy background
           for f in $(find $R -name 'splash*.png'); do convert -size $(identify -format '%wx%h' $f) xc:'#09245F' $f; done
+          # Deep link so the payment page can hand the user back to the app (investluck://)
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          f='<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="investluck"/></intent-filter>\n        '
+          assert 'android:scheme="investluck"' not in s
+          s=s.replace('</activity>',f+'</activity>',1)
+          open(p,'w').write(s)
+          PY
           npx cap sync android
 
       - name: Prepare signing key

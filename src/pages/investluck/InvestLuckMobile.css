@@ -1,0 +1,112 @@
+.ilm{--navy:#09245F;--green:#00C78A;--ink:#14213d;--mute:#6b7a8c;--line:#e6ecf1;--bg:#f3f6f9;font-family:'DM Sans',system-ui,sans-serif;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.ilm *{box-sizing:border-box}
+html,body{overscroll-behavior:none}
+
+/* ---------- auth ---------- */
+.ilm-auth{min-height:100dvh;background:linear-gradient(165deg,#09245F 0%,#0d3380 60%,#075e55 130%);display:flex;flex-direction:column}
+.ilm-auth-top{padding:calc(env(safe-area-inset-top) + 40px) 28px 30px;color:#fff}
+.ilm-auth-top img{height:34px;width:auto;display:block;margin-bottom:34px}
+.ilm-auth-top h1{font:800 28px/1.15 Manrope,sans-serif;margin:0 0 8px;letter-spacing:-.4px}
+.ilm-auth-top p{margin:0;color:#c5d3ee;font-size:15px}
+.ilm-auth-sheet{flex:1;background:#fff;border-radius:28px 28px 0 0;padding:24px 22px calc(env(safe-area-inset-bottom) + 24px);box-shadow:0 -10px 40px rgba(0,0,0,.15)}
+.ilm-seg{display:grid;grid-template-columns:1fr 1fr;background:#eef2f6;border-radius:14px;padding:4px;margin-bottom:22px}
+.ilm-seg button{border:0;background:none;padding:12px;border-radius:11px;font:700 14px 'DM Sans';color:var(--mute)}
+.ilm-seg button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(9,36,95,.1)}
+.ilm-auth form{display:grid;gap:16px}
+.ilm label{display:grid;gap:7px;font-size:13px;font-weight:600;color:#33425a}
+.ilm input{width:100%;height:52px;border:1.5px solid var(--line);border-radius:14px;padding:0 16px;font:500 16px 'DM Sans';background:#fafcfd;color:var(--ink);outline:none}
+.ilm input:focus{border-color:var(--green);background:#fff;box-shadow:0 0 0 4px rgba(0,199,138,.14)}
+.ilm-pass{position:relative;display:block}
+.ilm-pass input{padding-right:50px}
+.ilm-pass button{position:absolute;right:6px;top:6px;width:40px;height:40px;border:0;background:none;color:var(--mute);display:grid;place-items:center}
+.ilm-btn{display:block;text-align:center;text-decoration:none;width:100%;height:54px;border:0;border-radius:16px;background:var(--green);color:#04281d;font:800 16px Manrope,sans-serif;line-height:54px;box-shadow:0 8px 20px rgba(0,199,138,.3)}
+button.ilm-btn{display:grid;place-items:center;line-height:1}
+.ilm-btn:disabled{opacity:.6}
+.ilm-link{border:0;background:none;color:var(--navy);font:700 14px 'DM Sans';padding:6px}
+.ilm-msg{margin:0;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.4}
+.ilm-msg.bad{background:#fff1f0;color:#b42318}.ilm-msg.ok{background:#e9fbf4;color:#05694a}
+.ilm-fine{display:flex;gap:6px;align-items:center;justify-content:center;color:var(--mute);font-size:12px;margin:22px 0 0}
+
+/* ---------- shell ---------- */
+.ilm-shell{min-height:100dvh;background:var(--bg)}
+.ilm-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 12px) 18px 12px;background:rgba(243,246,249,.92);backdrop-filter:blur(12px)}
+.ilm-top img{height:28px;width:auto;display:block}
+.ilm-avatar{width:40px;height:40px;border-radius:50%;border:0;background:var(--navy);color:#fff;font:800 14px Manrope;display:grid;place-items:center}
+.ilm-avatar.big{width:48px;height:48px;font-size:16px}
+.ilm-shell .ilm-content{margin:0;max-width:640px;margin-inline:auto;padding:6px 16px calc(env(safe-area-inset-bottom) + 110px)}
+.ilm-tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);box-shadow:0 -6px 24px rgba(9,36,95,.06)}
+.ilm-tabs a,.ilm-tabs button{display:grid;justify-items:center;gap:3px;padding:8px 2px;border:0;background:none;color:#8a97a8;text-decoration:none;font:600 11px 'DM Sans'}
+.ilm-tabs a.active,.ilm-tabs button.active{color:var(--navy)}
+.ilm-tabs a.active svg{stroke-width:2.6}
+.ilm-fab i{width:52px;height:52px;margin-top:-26px;border-radius:50%;background:var(--green);color:#04281d;display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,199,138,.45);border:4px solid #fff}
+.ilm-fab span{margin-top:-2px}
+.ilm-fab.active{color:var(--navy)}
+
+/* bottom sheet */
+.ilm-sheet-bg{position:fixed;inset:0;z-index:50;background:rgba(9,20,45,.5);display:flex;align-items:flex-end;animation:ilmfade .18s}
+.ilm-sheet{width:100%;background:#fff;border-radius:26px 26px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);animation:ilmup .22s ease-out;max-height:85dvh;overflow:auto}
+.ilm-sheet-head{display:flex;gap:12px;align-items:center;padding:6px 4px 16px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.ilm-sheet-head div:nth-child(2){flex:1;min-width:0}
+.ilm-sheet-head b{display:block;font-size:16px}
+.ilm-sheet-head small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.ilm-sheet-head>button{border:0;background:#eef2f6;border-radius:50%;width:36px;height:36px;display:grid;place-items:center}
+.ilm-row{width:100%;display:flex;align-items:center;gap:14px;border:0;background:none;padding:15px 6px;font:600 15px 'DM Sans';color:var(--ink);text-align:left;border-bottom:1px solid #f0f3f6}
+.ilm-row span{flex:1}.ilm-row svg:last-child{color:#b5bfcb}
+.ilm-row.danger{color:#b42318;border:0}
+@keyframes ilmup{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+@keyframes ilmfade{from{opacity:0}to{opacity:1}}
+
+/* ---------- home ---------- */
+.ilm-hello{font:700 20px Manrope;margin:6px 2px 14px}
+.ilm-hero{background:linear-gradient(135deg,#09245F,#0f3b8f 70%,#0a6f66);color:#fff;border-radius:24px;padding:22px;box-shadow:0 14px 34px rgba(9,36,95,.28);position:relative;overflow:hidden}
+.ilm-hero:after{content:'';position:absolute;right:-50px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(0,199,138,.16)}
+.ilm-hero small{color:#b9c9ea;font-size:13px}
+.ilm-hero strong{display:block;font:800 34px Manrope;margin:6px 0 4px;letter-spacing:-.8px}
+.ilm-hero>span{font-size:12px;color:#9fb3dc}
+.ilm-hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px;position:relative;z-index:1}
+.ilm-hero-actions a{display:flex;gap:7px;align-items:center;justify-content:center;height:46px;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font:700 14px 'DM Sans'}
+.ilm-hero-actions a:first-child{background:var(--green);color:#04281d}
+.ilm-kyc{display:flex;gap:13px;align-items:center;background:#fff;border-radius:18px;padding:15px 16px;margin-top:14px;text-decoration:none;color:var(--ink);box-shadow:0 2px 10px rgba(9,36,95,.05);border-left:5px solid #f5a524}
+.ilm-kyc.ok{border-color:var(--green)}.ilm-kyc.wait{border-color:#3b82f6}
+.ilm-kyc div{flex:1}.ilm-kyc b{display:block;font-size:15px}.ilm-kyc small{color:var(--mute);font-size:12.5px}
+.ilm-kyc svg:first-child{color:var(--navy)}.ilm-kyc svg:last-child{color:#b5bfcb}
+.ilm-h{margin:26px 2px 12px}.ilm-h h2{font:800 18px Manrope;margin:0}
+.ilm-empty{color:var(--mute);font-size:14px;background:#fff;border-radius:16px;padding:18px;margin:0;text-align:center}
+.ilm-cards{display:grid;gap:12px}
+.ilm-product{background:#fff;border-radius:20px;padding:18px;box-shadow:0 2px 10px rgba(9,36,95,.05)}
+.ilm-product-top{display:flex;justify-content:space-between;align-items:center;color:var(--green);margin-bottom:10px}
+.ilm-badge{background:#e9fbf4;color:#05694a;font:700 12px 'DM Sans';padding:5px 10px;border-radius:99px}
+.ilm-product b{font:800 17px Manrope;display:block}
+.ilm-product p{color:var(--mute);font-size:13.5px;line-height:1.45;margin:6px 0 14px}
+.ilm-product-foot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--line);padding-top:12px}
+.ilm-product-foot small{color:var(--mute)}.ilm-product-foot strong{font:800 17px Manrope;color:var(--navy)}
+.ilm-list{display:grid;background:#fff;border-radius:20px;padding:4px 14px;box-shadow:0 2px 10px rgba(9,36,95,.05)}
+.ilm-tx{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #f0f3f6}.ilm-tx:last-child{border:0}
+.ilm-tx>i{width:40px;height:40px;border-radius:50%;background:#e9fbf4;color:#05694a;display:grid;place-items:center}
+.ilm-tx div:nth-child(2){flex:1}.ilm-tx b{display:block;font-size:14.5px}.ilm-tx small{color:var(--mute);font-size:12px}
+.ilm-tx-r{text-align:right}
+.ilm-tx .st{text-transform:capitalize}.ilm-tx .st.confirmed,.ilm-tx .st.completed{color:#05694a}.ilm-tx .st.pending{color:#b7791f}.ilm-tx .st.failed{color:#b42318}
+
+/* ---------- shared pages restyled for the app ---------- */
+.ilm-shell .il-title{margin:8px 2px 16px}
+.ilm-shell .il-title small{display:none}
+.ilm-shell .il-title h1{font:800 24px Manrope;margin:0 0 4px}
+.ilm-shell .il-title p{font-size:14px;margin:0}
+.ilm-shell .il-profile,.ilm-shell .il-empty,.ilm-shell .il-list article,.ilm-shell .il-verify,.ilm-shell .il-stats article,.ilm-shell form{border-radius:20px}
+.ilm-shell .il-profile,.ilm-shell .il-empty,.ilm-shell .il-list article{background:#fff;box-shadow:0 2px 10px rgba(9,36,95,.05);border:0}
+.ilm-shell .il-list{display:grid;gap:10px}
+.ilm-shell .il-list article{padding:16px}
+.ilm-shell .il-stats{grid-template-columns:1fr 1fr;gap:10px}
+.ilm-shell .il-profile{padding:18px;display:grid;gap:14px}
+.ilm-shell input,.ilm-shell select,.ilm-shell textarea{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:14px;padding:0 14px;font:500 16px 'DM Sans';background:#fafcfd}
+.ilm-shell textarea{padding:12px 14px}
+.ilm-shell input[type=checkbox]{width:20px;min-height:20px}
+.ilm-shell button.il-primary-button,.ilm-shell .il-profile button:not(.ilm-row){min-height:52px;border-radius:14px;border:0;background:var(--green);color:#04281d;font:800 15px Manrope;padding:0 18px}
+.ilm-shell .il-message{background:#e9fbf4;color:#05694a;border-radius:14px;padding:13px 15px;font-size:13.5px}
+.ilm-shell .il-heading h2{font:800 18px Manrope}
+.ilm-shell .il-table{display:block;overflow-x:auto}
+
+/* ---------- payment return page ---------- */
+.ilm-return{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;padding:30px;text-align:center;background:#fff}
+.ilm-return img{width:72px;height:72px}.ilm-return h1{font:800 24px Manrope;margin:0}.ilm-return p{margin:0;color:var(--mute)}
+.ilm-return .ilm-btn{max-width:320px}.ilm-return small{color:var(--mute);max-width:300px}
