@@ -5,7 +5,7 @@ import { investluckSupabase as db } from '@/lib/investluckSupabase'
 
 const fmt = (n, c) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: c || 'NGN' }).format((Number(n) || 0) / 100)
 // Android build runs on https://localhost, so QR/verify links must point at the hosted site.
-const webBase = () => (import.meta.env.VITE_INVESTLUCK_WEB_URL || window.location.origin).replace(/\/$/, '')
+const webBase = () => { const o = window.location.origin; const local = /localhost|127\.0\.0\.1|^capacitor:/.test(o); return (import.meta.env.VITE_INVESTLUCK_WEB_URL || (local ? 'https://feature-investluck-bachs-pay.ftiloan.pages.dev' : o)).replace(/\/$/, '') }
 const KIND = { agreement: 'Investment agreement', receipt: 'Payment receipt' }
 const STATUS = { pending_acceptance: 'Awaiting your acceptance', executed: 'Executed', issued: 'Issued', void: 'Void' }
 const badge = (s) => <span className="il-role-pill" style={s === 'void' ? { background: '#fdecec', color: '#a33' } : s === 'pending_acceptance' ? { background: '#fff4e0', color: '#8a5200' } : undefined}>{STATUS[s] || s}</span>
