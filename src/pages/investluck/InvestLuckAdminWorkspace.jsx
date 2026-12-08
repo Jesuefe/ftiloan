@@ -6,10 +6,10 @@ import { investluckSupabase as db } from '@/lib/investluckSupabase'
 import './InvestLuck.css'
 
 const roles = {
-  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents'],
-  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents'],
+  owner: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents','payouts'],
+  super_admin: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','team','statements','notifications','payments','documents','payouts'],
   investment_admin: ['overview','customers','kyc','products','applications','accounts'],
-  finance: ['overview','accounts','funding','withdrawals','ledger','statements'],
+  finance: ['overview','accounts','funding','withdrawals','payouts','ledger','statements'],
   compliance: ['overview','customers','kyc','products','applications','audit'],
   support: ['overview','customers','accounts','statements','notifications'],
   auditor: ['overview','customers','kyc','products','applications','accounts','funding','withdrawals','ledger','audit','statements']
@@ -19,7 +19,7 @@ const modules = [
   ['products','Investment products',Package],['applications','Applications',ClipboardCheck],
   ['accounts','Investor accounts',Wallet],['funding','Funding records',Banknote],
   ['withdrawals','Withdrawals',Activity],['ledger','Ledger',FileText],['statements','Statements',FileText],
-  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users],['payments','Payment settings',KeyRound],['documents','Documents',FileText]
+  ['notifications','Notifications',Bell],['audit','Audit trail',ShieldCheck],['team','Admin team',Users],['payments','Payment settings',KeyRound],['documents','Documents',FileText],['payouts','Monthly payouts',Banknote]
 ]
 const money = (n,c='NGN') => { try { return new Intl.NumberFormat('en-NG',{style:'currency',currency:c}).format((Number(n)||0)/100) } catch { return ((Number(n)||0)/100).toFixed(2)+' '+c } }
 const date = v => v ? new Date(v).toLocaleString() : '—'
@@ -50,6 +50,7 @@ export default function InvestLuckAdminWorkspace() {
       statements:['statements','id,user_id,investor_account_id,period_start,period_end,generated_at','generated_at'],
       notifications:['notifications','id,user_id,title,category,read_at,created_at','created_at'],
       audit:['audit_logs','id,actor_user_id,action,entity_type,entity_id,before_data,after_data,created_at','created_at'],
+      payouts:['investment_payouts','id,investment_id,user_id,kind,period_no,due_date,amount_minor,currency,status,paid_at','due_date'],
       documents:['documents','id,kind,reference,user_id,status,version,amount_minor,currency,created_at,storage_path,accepted_at','created_at'],
       team:['admin_memberships','user_id,role,is_active,created_at','created_at']
     }
@@ -115,6 +116,13 @@ export default function InvestLuckAdminWorkspace() {
     e.preventDefault()
     if(!agr.id){setError('Choose a product first.');return}
     await perform('Agreement terms and risk text saved. New agreements use this wording; agreements already issued are not changed.',()=>db.from('investment_products').update({agreement_terms:agr.terms.trim()||null,risk_disclosure:agr.risk.trim()}).eq('id',agr.id))
+  }
+  async function payDue(){
+    const due=data.filter(r=>r.status==='scheduled'&&new Date(r.due_date)<=new Date())
+    const tot=due.reduce((a,r)=>a+Number(r.amount_minor),0)
+    if(!due.length){setError('Nothing is due right now.');return}
+    if(!window.confirm('Pay '+due.length+' due payment(s) totalling '+money(tot,due[0].currency)+' into the investors\' wallets? This cannot be undone.'))return
+    await perform('Due payouts have been credited to investor wallets.',()=>db.rpc('investluck_admin_pay_due',{p_ids:null}))
   }
   async function toggleProduct(row,field,value){
     if(field==='is_published'&&value&&(!row.risk_disclosure?.trim()||!row.terms_version?.trim())){setError('Add a risk disclosure and terms version before publishing this product.');return}
@@ -217,6 +225,10 @@ export default function InvestLuckAdminWorkspace() {
   {section==='applications'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Product ID',key:'product_id'},{label:'Requested',render:r=>money(r.requested_amount_minor,r.currency)},{label:'Status',key:'status'},{label:'Submitted',render:r=>date(r.submitted_at)},{label:'Decision',render:r=>canInvest&&['submitted','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewApplication(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewApplication(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewApplication(r,'rejected')}>Reject</ActionButton></span>:'—'}]}/>}
   {section==='accounts'&&<Table rows={filtered} columns={[{label:'Reference',key:'account_reference'},{label:'Customer ID',key:'user_id'},{label:'Currency',key:'currency'},{label:'Status',key:'status'}]}/>}
   {section==='funding'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Provider',key:'provider'},{label:'Status',key:'status'},{label:'Date',render:r=>date(r.created_at)},{label:'Action',render:r=>canFinance&&['initiated','pending'].includes(r.status)?<ActionButton onClick={()=>confirmFunding(r)}>Confirm received</ActionButton>:'—'}]}/>}
+  {section==='payouts'&&(()=>{const now=new Date();const due=data.filter(r=>r.status==='scheduled'&&new Date(r.due_date)<=now);const tot=due.reduce((a,r)=>a+Number(r.amount_minor),0);const paid=data.filter(r=>r.status==='paid').reduce((a,r)=>a+Number(r.amount_minor),0);const upcoming=data.filter(r=>r.status==='scheduled'&&new Date(r.due_date)>now).length
+    return <><div className="il-stats"><article><small>DUE NOW</small><strong>{due.length}</strong><span>{money(tot)}</span></article><article><small>SCHEDULED LATER</small><strong>{upcoming}</strong><span>Not yet due</span></article><article><small>PAID SO FAR</small><strong>{money(paid)}</strong><span>Returns and capital</span></article></div>
+    {canFinance&&<div className="il-admin-form"><h3>Approve this month's batch</h3><p>Review the list below, then pay everything that is due. The money is added to each investor's wallet and they can withdraw it. Monthly returns are targets set by the product terms.</p><button className="il-primary-button" disabled={busy||!due.length} onClick={payDue}>Pay all due ({due.length}) · {money(tot)}</button></div>}</>})()}
+  {section==='payouts'&&<Table rows={filtered} columns={[{label:'Investor ID',key:'user_id'},{label:'Type',render:r=>r.kind==='capital'?'Capital back':'Monthly return '+r.period_no},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Due',render:r=>date(r.due_date)},{label:'Status',render:r=>r.status==='scheduled'&&new Date(r.due_date)<=new Date()?'due now':r.status}]}/>}
   {section==='withdrawals'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Account ID',key:'investor_account_id'},{label:'Status',key:'status'},{label:'Requested',render:r=>date(r.requested_at)},{label:'Review',render:r=>canFinance&&['requested','under_review'].includes(r.status)?<span className="il-row-actions"><ActionButton onClick={()=>reviewWithdrawal(r,'under_review')}>Review</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'approved')}>Approve</ActionButton><ActionButton onClick={()=>reviewWithdrawal(r,'rejected')}>Reject</ActionButton></span>:canFinance&&['approved','processing'].includes(r.status)?<ActionButton onClick={()=>markPaid(r)}>Mark paid</ActionButton>:'—'}]}/>}
   {section==='ledger'&&<Table rows={filtered} columns={[{label:'Account ID',key:'ledger_account_id'},{label:'Entry',key:'entry_kind'},{label:'Amount',render:r=>money(r.amount_minor,r.currency)},{label:'Source',key:'source_type'},{label:'Posted',render:r=>date(r.posted_at)}]}/>}
   {section==='statements'&&<Table rows={filtered} columns={[{label:'Customer ID',key:'user_id'},{label:'Account ID',key:'investor_account_id'},{label:'Period',render:r=>r.period_start+' — '+r.period_end},{label:'Generated',render:r=>date(r.generated_at)}]}/>}

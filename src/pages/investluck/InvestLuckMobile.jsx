@@ -121,17 +121,19 @@ export function MobileShell({ session, children }) {
 /* ---------- Home ---------- */
 export function MobileHome({ session }) {
   const [profile, setProfile] = useState(null), [kyc, setKyc] = useState('not_started'), [products, setProducts] = useState([])
-  const [accounts, setAccounts] = useState([]), [sum, setSum] = useState(null), [funding, setFunding] = useState([]), [loaded, setLoaded] = useState(false)
+  const [accounts, setAccounts] = useState([]), [invs, setInvs] = useState([]), [pays, setPays] = useState([]), [sum, setSum] = useState(null), [funding, setFunding] = useState([]), [loaded, setLoaded] = useState(false)
   useEffect(() => {
     (async () => {
-      const [p, k, pr, a, f] = await Promise.all([
+      const [p, k, pr, a, f, iv, py] = await Promise.all([
         db.from('profiles').select('full_name').eq('id', session.user.id).maybeSingle(),
         db.from('kyc_submissions').select('status').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1),
         db.from('investment_products').select('id,name,description,currency,minimum_amount_minor,term_days').eq('is_published', true),
         db.from('investor_accounts').select('id,account_reference,currency').eq('user_id', session.user.id),
         db.from('funding_transactions').select('id,amount_minor,currency,status,created_at').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(5),
+        db.from('investments').select('id,amount_minor,currency,status,started_at,matures_at,product_id').eq('user_id', session.user.id).eq('status', 'active'),
+        db.from('investment_payouts').select('id,investment_id,kind,period_no,due_date,amount_minor,currency,status').eq('user_id', session.user.id),
       ])
-      setProfile(p.data); setKyc(k.data?.[0]?.status || 'not_started'); setProducts(pr.data || []); setAccounts(a.data || []); setFunding(f.data || []); setLoaded(true)
+      setProfile(p.data); setKyc(k.data?.[0]?.status || 'not_started'); setProducts(pr.data || []); setAccounts(a.data || []); setFunding(f.data || []); setInvs(iv.data || []); setPays(py.data || []); setLoaded(true)
       if (a.data?.[0]) { const { data } = await db.rpc('investluck_wallet_summary', { p_account: a.data[0].id }); setSum(data) }
     })()
   }, [session.user.id])
@@ -152,6 +154,24 @@ export function MobileHome({ session }) {
           <Link to="/investluck/invest"><TrendingUp size={18} /> Invest</Link>
         </div>
       </section>
+
+      {!!invs.length && (() => {
+        const gs = invs.map((i) => growthOf(i, pays)), cur = invs[0].currency
+        const inv = invs.reduce((a, i) => a + Number(i.amount_minor), 0), earned = gs.reduce((a, g) => a + g.paid, 0), acc = gs.reduce((a, g) => a + g.accrued, 0)
+        const nexts = gs.map((g) => g.next).filter(Boolean).sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
+        return (
+          <Link to="/investluck/invest" className="ilm-growth">
+            <div className="ilm-growth-h"><b>Your investments are growing</b><ChevronRight size={18} /></div>
+            <div className="ilm-grid2">
+              <div><small>Invested</small><b>{fmt(inv, cur)}</b></div>
+              <div><small>Returns paid</small><b>{fmt(earned, cur)}</b></div>
+              <div><small>Growing this month</small><b>{fmt(acc, cur)}</b></div>
+              <div><small>Withdrawable now</small><b>{sum ? fmt(sum.available_minor, cur) : '…'}</b></div>
+            </div>
+            {nexts[0] && <div className="ilm-next"><Clock size={16} /> Next payment <b>{fmt(nexts[0].amount_minor, cur)}</b> on {fdate(nexts[0].due_date)}</div>}
+          </Link>
+        )
+      })()}
 
       <Link to="/investluck/verification" className={'ilm-kyc ' + kycText[2]}>
         <Fingerprint size={22} />
@@ -233,16 +253,56 @@ function WalletStrip({ w }) {
   )
 }
 
+
+/* growth maths: monthly returns are targets; accrual is the pro-rata part of the next payment */
+function growthOf(inv, pays) {
+  const mine = (pays || []).filter((p) => p.investment_id === inv.id && p.kind === 'return').sort((a, b) => a.period_no - b.period_no)
+  const paidRows = mine.filter((p) => p.status === 'paid'), next = mine.find((p) => p.status === 'scheduled')
+  const paid = paidRows.reduce((a, p) => a + Number(p.amount_minor), 0)
+  let accrued = 0
+  if (next && inv.status === 'active') {
+    const start = new Date(paidRows.length ? paidRows[paidRows.length - 1].due_date : inv.started_at).getTime(), end = new Date(next.due_date).getTime()
+    const frac = Math.max(0, Math.min(1, (Date.now() - start) / Math.max(1, end - start)))
+    accrued = Math.round(Number(next.amount_minor) * frac)
+  }
+  const total = mine.reduce((a, p) => a + Number(p.amount_minor), 0)
+  const elapsed = inv.matures_at ? Math.max(0, Math.min(1, (Date.now() - new Date(inv.started_at).getTime()) / (new Date(inv.matures_at).getTime() - new Date(inv.started_at).getTime()))) : 0
+  return { mine, paid, accrued, next, total, elapsed }
+}
+
+function InvestmentCard({ inv, pays, name }) {
+  const [open, setOpen] = useState(false)
+  const g = growthOf(inv, pays)
+  const due = (p) => p.status === 'scheduled' && new Date(p.due_date) <= new Date()
+  return (
+    <article className="ilm-inv">
+      <div className="ilm-inv-top"><div><b>{name}</b><small>Started {fdate(inv.started_at)} · matures {fdate(inv.matures_at)}</small></div><span className={'ilm-badge ' + (inv.status !== 'active' ? 'grey' : '')}>{inv.status}</span></div>
+      <div className="ilm-bar"><i style={{ width: Math.round(g.elapsed * 100) + '%' }} /></div>
+      <small className="ilm-bar-l">{Math.round(g.elapsed * 100)}% of the term passed</small>
+      <div className="ilm-grid2">
+        <div><small>Invested</small><b>{fmt(inv.amount_minor, inv.currency)}</b></div>
+        <div><small>Returns paid</small><b>{fmt(g.paid, inv.currency)}</b></div>
+        <div><small>Growing this month</small><b>{fmt(g.accrued, inv.currency)}</b></div>
+        <div><small>Value so far</small><b>{fmt(Number(inv.amount_minor) + g.paid + g.accrued, inv.currency)}</b></div>
+      </div>
+      {g.next && <div className="ilm-next"><Clock size={16} /> Next payment <b>{fmt(g.next.amount_minor, inv.currency)}</b> on {fdate(g.next.due_date)}</div>}
+      {!!g.mine.length && <button type="button" className="ilm-link" onClick={() => setOpen(!open)}>{open ? 'Hide payment schedule' : 'Show payment schedule'}</button>}
+      {open && <div className="ilm-sched">{g.mine.map((p) => <div key={p.id}><span>Month {p.period_no} · {fdate(p.due_date)}</span><b>{fmt(p.amount_minor, p.currency)}</b><em className={p.status === 'paid' ? 'paid' : due(p) ? 'due' : ''}>{p.status === 'paid' ? 'Paid' : due(p) ? 'Due' : 'Upcoming'}</em></div>)}<small>Monthly returns are targets, not guarantees. They are credited to your wallet after approval.</small></div>}
+    </article>
+  )
+}
+
 /* ---------- Invest tab: products + my investments ---------- */
 export function MobileInvest({ session }) {
   const w = useWallet(session)
-  const [tab, setTab] = useState('products'), [products, setProducts] = useState([]), [mine, setMine] = useState([]), [done, setDone] = useState(false)
+  const [tab, setTab] = useState('products'), [products, setProducts] = useState([]), [mine, setMine] = useState([]), [pays, setPays] = useState([]), [done, setDone] = useState(false)
   useEffect(() => {
     (async () => {
-      const [p, m] = await Promise.all([
+      const [p, m, py] = await Promise.all([
         db.from('investment_products').select('id,name,description,currency,minimum_amount_minor,maximum_amount_minor,term_days,indicative_rate,rate_type,accepts_applications').eq('is_published', true),
-        db.from('investments').select('id,amount_minor,currency,status,started_at,matures_at,product_id').eq('user_id', session.user.id).order('started_at', { ascending: false })])
-      setProducts(p.data || []); setMine(m.data || []); setDone(true)
+        db.from('investments').select('id,amount_minor,currency,status,started_at,matures_at,product_id').eq('user_id', session.user.id).order('started_at', { ascending: false }),
+        db.from('investment_payouts').select('id,investment_id,kind,period_no,due_date,amount_minor,currency,status').eq('user_id', session.user.id)])
+      setProducts(p.data || []); setMine(m.data || []); setPays(py.data || []); setDone(true)
     })()
   }, [session.user.id])
   const name = (id) => products.find((x) => x.id === id)?.name || 'Investment'
@@ -269,16 +329,10 @@ export function MobileInvest({ session }) {
         </div>
       )}
       {tab === 'mine' && (
-        <div className="ilm-list">
-          {done && !mine.length && <p className="ilm-empty" style={{ margin: 14 }}>You have no investments yet. Pick a product to start.</p>}
-          {mine.map((i) => (
-            <div key={i.id} className="ilm-tx">
-              <i><TrendingUp size={18} /></i>
-              <div><b>{name(i.product_id)}</b><small>Started {fdate(i.started_at)} · matures {fdate(i.matures_at)}</small></div>
-              <div className="ilm-tx-r"><b>{fmt(i.amount_minor, i.currency)}</b><small className={'st ' + (i.status === 'active' ? 'confirmed' : '')}>{i.status}</small></div>
-            </div>
-          ))}
-          {!!mine.length && <Link to="/investluck/documents" className="ilm-row" style={{ textDecoration: 'none' }}><FileText size={19} /><span>View my agreements</span><ChevronRight size={18} /></Link>}
+        <div className="ilm-cards">
+          {done && !mine.length && <p className="ilm-empty">You have no investments yet. Pick a product to start.</p>}
+          {mine.map((i) => <InvestmentCard key={i.id} inv={i} pays={pays} name={name(i.product_id)} />)}
+          {!!mine.length && <Link to="/investluck/documents" className="ilm-row" style={{ textDecoration: 'none', background: '#fff', borderRadius: 16, padding: 16 }}><FileText size={19} /><span>View my agreements</span><ChevronRight size={18} /></Link>}
         </div>
       )}
     </>
@@ -306,6 +360,8 @@ export function MobileProduct({ session }) {
   const inRange = Number.isInteger(minor) && minor >= Number(p.minimum_amount_minor) && (p.maximum_amount_minor == null || minor <= Number(p.maximum_amount_minor))
   const enough = minor <= avail
   const matures = p.term_days ? new Date(Date.now() + p.term_days * 86400000) : null
+  const months = p.term_days ? Math.floor(p.term_days / 30) : 0
+  const monthly = p.indicative_rate != null && inRange ? Math.round(minor * Number(p.indicative_rate) / 100 / 12) : 0
   const clauses = String(p.agreement_terms || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
   const std = [
     p.indicative_rate != null ? `Target return. ${Number(p.indicative_rate)}% a year is a ${p.rate_type === 'fixed' ? 'contracted' : 'target'} rate. Unless the product terms say otherwise, returns are not guaranteed and your capital is at risk.` : 'Returns are not guaranteed and your capital is at risk.',
@@ -358,6 +414,15 @@ export function MobileProduct({ session }) {
         <div><small>Maximum</small><b>{p.maximum_amount_minor == null ? 'No limit' : fmt(p.maximum_amount_minor, p.currency)}</b></div>
         <div className="wide"><small>If you invest today, it matures on</small><b>{matures ? fdate(matures) : 'As stated in the terms'}</b></div>
       </div>
+
+      {monthly > 0 && months > 0 && (
+        <div className="ilm-expect">
+          <small>Expected monthly payment</small>
+          <strong>{fmt(monthly, p.currency)}</strong>
+          <span>for {months} months, paid into your wallet. Total expected return {fmt(monthly * months, p.currency)}. Your {fmt(minor, p.currency)} comes back at maturity.</span>
+          <em>{p.rate_type === 'fixed' ? 'Fixed rate per the product terms.' : 'This is a target, not a guarantee.'}</em>
+        </div>
+      )}
 
       <button type="button" className="ilm-acc" onClick={() => setOpen(!open)}><ScrollText size={19} /><span>Read the agreement</span><ChevronRight size={18} style={{ transform: open ? 'rotate(90deg)' : 'none' }} /></button>
       {open && (
